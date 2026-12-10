@@ -7,14 +7,14 @@ using SportMate.Application.Courts;
 namespace SportMate.API.Controllers;
 
 /// <summary>
-/// Time-of-week prices of a court's sport. Per-court ownership is checked by
-/// <see cref="CourtSportPricePeriodService"/>.
+/// Time-of-week prices of a court unit. Per-venue ownership is checked by
+/// <see cref="CourtUnitPricePeriodService"/>.
 /// </summary>
 [ApiController]
 [Authorize(Roles = Roles.Admin + "," + Roles.CourtOwner)]
-[Route("api/v1/courts/{courtId:guid}/sports/{sportId:guid}/price-periods")]
+[Route("api/v1/courts/{courtId:guid}/units/{courtUnitId:guid}/price-periods")]
 [Produces("application/json")]
-public sealed class CourtSportPricePeriodsController(CourtSportPricePeriodService pricePeriodService) : ControllerBase
+public sealed class CourtUnitPricePeriodsController(CourtUnitPricePeriodService pricePeriodService) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<PricePeriodResponse>>(StatusCodes.Status200OK)]
@@ -23,9 +23,9 @@ public sealed class CourtSportPricePeriodsController(CourtSportPricePeriodServic
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PricePeriodResponse>>> List(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         CancellationToken cancellationToken) =>
-        Ok(await pricePeriodService.ListAsync(courtId, sportId, User.GetUserId(), User.GetUserRole(), cancellationToken));
+        Ok(await pricePeriodService.ListAsync(courtId, courtUnitId, User.GetUserId(), User.GetUserRole(), cancellationToken));
 
     [HttpPost]
     [ProducesResponseType<PricePeriodResponse>(StatusCodes.Status201Created)]
@@ -36,13 +36,13 @@ public sealed class CourtSportPricePeriodsController(CourtSportPricePeriodServic
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Add(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         PricePeriodRequest request,
         CancellationToken cancellationToken)
     {
         var period = await pricePeriodService.AddAsync(
-            courtId, sportId, User.GetUserId(), User.GetUserRole(), request, cancellationToken);
-        return Created($"/api/v1/courts/{courtId}/sports/{sportId}/price-periods/{period.Id}", period);
+            courtId, courtUnitId, User.GetUserId(), User.GetUserRole(), request, cancellationToken);
+        return Created($"/api/v1/courts/{courtId}/units/{courtUnitId}/price-periods/{period.Id}", period);
     }
 
     [HttpPut("{id:guid}")]
@@ -54,22 +54,22 @@ public sealed class CourtSportPricePeriodsController(CourtSportPricePeriodServic
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<PricePeriodResponse>> Update(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         Guid id,
         PricePeriodRequest request,
         CancellationToken cancellationToken) =>
         await pricePeriodService.UpdateAsync(
-            courtId, sportId, id, User.GetUserId(), User.GetUserRole(), request, cancellationToken);
+            courtId, courtUnitId, id, User.GetUserId(), User.GetUserRole(), request, cancellationToken);
 
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Delete(Guid courtId, Guid sportId, Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(Guid courtId, Guid courtUnitId, Guid id, CancellationToken cancellationToken)
     {
         await pricePeriodService.DeleteAsync(
-            courtId, sportId, id, User.GetUserId(), User.GetUserRole(), cancellationToken);
+            courtId, courtUnitId, id, User.GetUserId(), User.GetUserRole(), cancellationToken);
         return NoContent();
     }
 }

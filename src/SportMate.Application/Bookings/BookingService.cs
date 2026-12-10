@@ -15,9 +15,10 @@ namespace SportMate.Application.Bookings;
 /// </summary>
 /// <remarks>
 /// Invariant: every write to a booking (creation and every status change, including hold expiry) happens in a
-/// READ COMMITTED transaction that holds the booking's physical court row lock
+/// READ COMMITTED transaction that holds the row lock of the booking's venue
 /// (<see cref="IApplicationDbContext.LockCourtForUpdateAsync"/>), and the booking is re-read after the lock is
-/// taken. Changes to the bookings of one court are therefore strictly serialized, so exactly one transition out
+/// taken. Changes to the bookings of one venue, and so of each of its court units, are therefore strictly
+/// serialized, so exactly one transition out
 /// of Pending (to Confirmed or to Cancelled) can win. Expired holds are cancelled lazily whenever bookings are
 /// read or changed; there is no background job.
 /// </remarks>
@@ -36,9 +37,9 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
         CancellationToken cancellationToken)
     {
         var errors = new ValidationErrors();
-        if (request.CourtSportId is null)
+        if (request.CourtUnitId is null)
         {
-            errors.Add("court_sport_id", "Court sport is required.");
+            errors.Add("court_unit_id", "Court is required.");
         }
 
         var startsAt = BookingInputRules.Timestamp(request.StartsAt, "starts_at", errors);
@@ -51,36 +52,36 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
         errors.ThrowIfAny();
         var start = startsAt!.Value;
         var end = endsAt!.Value;
-        var courtSportId = request.CourtSportId!.Value;
+        var courtUnitId = request.CourtUnitId!.Value;
 
-        // The physical court is resolved from the court sport, never taken from the client.
-        var courtId = await db.CourtSports
-            .Where(cs => cs.Id == courtSportId)
+        // The venue is resolved from the court unit, never taken from the client.
+        var courtId = await db.CourtUnits
+            .Where(cs => cs.Id == courtUnitId)
             .Select(cs => (Guid?)cs.CourtId)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("Court sport not found.");
+            ?? throw new NotFoundException("Court not found.");
 
         await using var transaction = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await db.LockCourtForUpdateAsync(courtId, cancellationToken);
 
         // Everything below is read after the lock, so it cannot change until this transaction ends.
         var now = UtcNow;
-        var courtSport = await db.CourtSports
+        var courtUnit = await db.CourtUnits
             .Include(cs => cs.Court)
             .Include(cs => cs.Sport)
             .Include(cs => cs.PricePeriods)
-            .FirstAsync(cs => cs.Id == courtSportId, cancellationToken);
+            .FirstAsync(cs => cs.Id == courtUnitId, cancellationToken);
         var hours = await db.CourtOperatingHours
             .AsNoTracking()
             .Where(h => h.CourtId == courtId)
             .ToListAsync(cancellationToken);
 
         ValidateTimes(start, end, now, errors);
-        ValidateBookable(courtSport, errors);
-        ValidateSchedule(courtSport.Court, hours, start, end, errors);
+        ValidateBookable(courtUnit, errors);
+        ValidateSchedule(courtUnit.Court, hours, start, end, errors);
         errors.ThrowIfAny();
-        var totalPrice = TotalPrice(courtSport, start, end);
-        if (totalPrice > CourtSportInputRules.MaxPrice)
+        var totalPrice = TotalPrice(courtUnit, start, end);
+        if (totalPrice > CourtUnitInputRules.MaxPrice)
         {
             errors.Add("ends_at", "The booking is too long: its total price exceeds the maximum amount.");
         }
@@ -89,8 +90,9 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
 
         await ExpireHoldsUnderLockAsync([courtId], b => b.CourtId == courtId, now, cancellationToken);
         var cutoff = now - Hold;
+        // Court units are the conflict unit: bookings of other court units of the venue never conflict.
         var conflict = await db.Bookings.AnyAsync(
-            b => b.CourtId == courtId
+            b => b.CourtUnitId == courtUnitId
                  && b.StartsAtUtc < end
                  && b.EndsAtUtc > start
                  && (b.Status == BookingStatus.Confirmed
@@ -101,7 +103,7 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
             throw new ConflictException("The court is already booked for part of this time.");
         }
 
-        var booking = new Booking(userId, courtSport, start, end, totalPrice, now);
+        var booking = new Booking(userId, courtUnit, start, end, totalPrice, now);
         db.Bookings.Add(booking);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -238,34 +240,34 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
         }
     }
 
-    private static void ValidateBookable(CourtSport courtSport, ValidationErrors errors)
+    private static void ValidateBookable(CourtUnit courtUnit, ValidationErrors errors)
     {
-        if (courtSport.Court.Status != CourtStatus.Active)
+        if (courtUnit.Court.Status != CourtStatus.Active)
         {
-            errors.Add("court_sport_id", "This court is not accepting bookings.");
+            errors.Add("court_unit_id", "This venue is not accepting bookings.");
         }
-        else if (!courtSport.IsActive)
+        else if (!courtUnit.IsActive)
         {
-            errors.Add("court_sport_id", "This court no longer offers this sport.");
+            errors.Add("court_unit_id", "This court is no longer taking bookings.");
         }
-        else if (!courtSport.Sport.IsActive)
+        else if (!courtUnit.Sport.IsActive)
         {
-            errors.Add("court_sport_id", "This sport is not available for booking.");
+            errors.Add("court_unit_id", "This sport is not available for booking.");
         }
     }
 
     /// <summary>
-    /// Sum of the booking's 30-minute slots, each priced by the court-sport's price period for that local time
+    /// Sum of the booking's 30-minute slots, each priced by the court unit's price period for that local time
     /// or by its default hourly price (section 11.7). The schedule must already be valid.
     /// </summary>
-    private static decimal TotalPrice(CourtSport courtSport, DateTime start, DateTime end)
+    private static decimal TotalPrice(CourtUnit courtUnit, DateTime start, DateTime end)
     {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(courtSport.Court.TimeZoneId);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(courtUnit.Court.TimeZoneId);
         var localStart = TimeZoneInfo.ConvertTimeFromUtc(start, zone);
         var localEnd = TimeZoneInfo.ConvertTimeFromUtc(end, zone);
         return BookingSlots.TotalPrice(
-            courtSport.PricePerHour,
-            courtSport.PricePeriods.Where(p => p.DayOfWeek == localStart.DayOfWeek),
+            courtUnit.PricePerHour,
+            courtUnit.PricePeriods.Where(p => p.DayOfWeek == localStart.DayOfWeek),
             TimeOnly.FromDateTime(localStart),
             TimeOnly.FromDateTime(localEnd));
     }
@@ -289,7 +291,7 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(court.TimeZoneId, out var zone))
         {
-            errors.Add("court_sport_id", "The court's time zone is not configured correctly.");
+            errors.Add("court_unit_id", "The court's time zone is not configured correctly.");
             return;
         }
 
@@ -481,7 +483,7 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
     }
 
     private static IQueryable<Booking> WithDetails(IQueryable<Booking> bookings) =>
-        bookings.Include(b => b.Court).Include(b => b.CourtSport).ThenInclude(cs => cs.Sport);
+        bookings.Include(b => b.Court).Include(b => b.CourtUnit).ThenInclude(cs => cs.Sport);
 
     private static ValidationException StatusError(string message) =>
         new(new Dictionary<string, string[]> { ["status"] = [message] });

@@ -1,14 +1,33 @@
 using SportMate.Application.Common;
+using SportMate.Domain.Entities;
 
 namespace SportMate.Application.Courts;
 
 /// <summary>
-/// Validation and normalization for user-supplied court-sport fields.
+/// Validation and normalization for user-supplied court unit fields.
 /// </summary>
-internal static class CourtSportInputRules
+internal static class CourtUnitInputRules
 {
-    // court_sports.price_per_hour is DECIMAL(10,2).
+    // court_units.price_per_hour is DECIMAL(10,2).
     public const decimal MaxPrice = 99_999_999.99m;
+
+    /// <summary>
+    /// Trimmed, required, at most <see cref="CourtUnit.NameMaxLength"/> characters.
+    /// </summary>
+    public static string Name(string? value, ValidationErrors errors)
+    {
+        var name = value?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            errors.Add("name", "Name is required.");
+        }
+        else if (name.Length > CourtUnit.NameMaxLength)
+        {
+            errors.Add("name", $"Name must be at most {CourtUnit.NameMaxLength} characters.");
+        }
+
+        return name;
+    }
 
     public static decimal PricePerHour(decimal? value, ValidationErrors errors)
     {

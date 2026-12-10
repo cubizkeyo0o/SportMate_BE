@@ -6,24 +6,24 @@ using SportMate.Domain.Enums;
 namespace SportMate.Application.Courts;
 
 /// <summary>
-/// Time-of-week prices of one court-sport (docs/BUSINESS_RULES.md section 9.3). Managed by Admin or the court's
-/// assigned CourtOwner (<see cref="CourtAccess"/>). The court-sport is identified by (court, sport), like in
-/// <see cref="CourtSportService"/>. Periods of the same day must not overlap; touching periods are fine.
+/// Time-of-week prices of one court unit (docs/BUSINESS_RULES.md section 9.3). Managed by Admin or the court's
+/// assigned CourtOwner (<see cref="CourtAccess"/>). The court unit is identified by its id within the venue,
+/// like in <see cref="CourtUnitService"/>. Periods of the same day must not overlap; touching periods are fine.
 /// </summary>
-public sealed class CourtSportPricePeriodService(IApplicationDbContext db, TimeProvider timeProvider)
+public sealed class CourtUnitPricePeriodService(IApplicationDbContext db, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<PricePeriodResponse>> ListAsync(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         Guid actorId,
         UserRole actorRole,
         CancellationToken cancellationToken)
     {
-        var courtSportId = await FindCourtSportAsync(courtId, sportId, actorId, actorRole, cancellationToken);
+        await EnsureCourtUnitAsync(courtId, courtUnitId, actorId, actorRole, cancellationToken);
 
-        var periods = await db.CourtSportPricePeriods
+        var periods = await db.CourtUnitPricePeriods
             .AsNoTracking()
-            .Where(p => p.CourtSportId == courtSportId)
+            .Where(p => p.CourtUnitId == courtUnitId)
             .ToListAsync(cancellationToken);
 
         return periods
@@ -35,36 +35,36 @@ public sealed class CourtSportPricePeriodService(IApplicationDbContext db, TimeP
 
     public async Task<PricePeriodResponse> AddAsync(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         Guid actorId,
         UserRole actorRole,
         PricePeriodRequest request,
         CancellationToken cancellationToken)
     {
-        var courtSportId = await FindCourtSportAsync(courtId, sportId, actorId, actorRole, cancellationToken);
+        await EnsureCourtUnitAsync(courtId, courtUnitId, actorId, actorRole, cancellationToken);
         var (day, startsAt, endsAt, price) = Validate(request);
-        await EnsureNoOverlapAsync(courtSportId, null, day, startsAt, endsAt, cancellationToken);
+        await EnsureNoOverlapAsync(courtUnitId, null, day, startsAt, endsAt, cancellationToken);
 
-        var period = new CourtSportPricePeriod(
-            courtSportId, day, startsAt, endsAt, price, timeProvider.GetUtcNow().UtcDateTime);
-        db.CourtSportPricePeriods.Add(period);
+        var period = new CourtUnitPricePeriod(
+            courtUnitId, day, startsAt, endsAt, price, timeProvider.GetUtcNow().UtcDateTime);
+        db.CourtUnitPricePeriods.Add(period);
         await SaveAsync(cancellationToken);
         return PricePeriodResponse.From(period);
     }
 
     public async Task<PricePeriodResponse> UpdateAsync(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         Guid periodId,
         Guid actorId,
         UserRole actorRole,
         PricePeriodRequest request,
         CancellationToken cancellationToken)
     {
-        var courtSportId = await FindCourtSportAsync(courtId, sportId, actorId, actorRole, cancellationToken);
-        var period = await FindAsync(courtSportId, periodId, cancellationToken);
+        await EnsureCourtUnitAsync(courtId, courtUnitId, actorId, actorRole, cancellationToken);
+        var period = await FindAsync(courtUnitId, periodId, cancellationToken);
         var (day, startsAt, endsAt, price) = Validate(request);
-        await EnsureNoOverlapAsync(courtSportId, periodId, day, startsAt, endsAt, cancellationToken);
+        await EnsureNoOverlapAsync(courtUnitId, periodId, day, startsAt, endsAt, cancellationToken);
 
         period.Change(day, startsAt, endsAt, price, timeProvider.GetUtcNow().UtcDateTime);
         await SaveAsync(cancellationToken);
@@ -76,40 +76,39 @@ public sealed class CourtSportPricePeriodService(IApplicationDbContext db, TimeP
     /// </summary>
     public async Task DeleteAsync(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         Guid periodId,
         Guid actorId,
         UserRole actorRole,
         CancellationToken cancellationToken)
     {
-        var courtSportId = await FindCourtSportAsync(courtId, sportId, actorId, actorRole, cancellationToken);
-        var period = await FindAsync(courtSportId, periodId, cancellationToken);
-        db.CourtSportPricePeriods.Remove(period);
+        await EnsureCourtUnitAsync(courtId, courtUnitId, actorId, actorRole, cancellationToken);
+        var period = await FindAsync(courtUnitId, periodId, cancellationToken);
+        db.CourtUnitPricePeriods.Remove(period);
         await db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>
-    /// 404 if the court does not exist, 403 if the caller may not manage it, 404 if the court has never had
-    /// the sport. Prices of an inactive court-sport can still be configured.
+    /// 404 if the venue does not exist, 403 if the caller may not manage it, 404 if the court unit is not one of
+    /// the venue's. Prices of an inactive court unit can still be configured.
     /// </summary>
-    private async Task<Guid> FindCourtSportAsync(
+    private async Task EnsureCourtUnitAsync(
         Guid courtId,
-        Guid sportId,
+        Guid courtUnitId,
         Guid actorId,
         UserRole actorRole,
         CancellationToken cancellationToken)
     {
         await CourtAccess.EnsureCanManageAsync(db, courtId, actorId, actorRole, cancellationToken);
-        return await db.CourtSports
-            .Where(cs => cs.CourtId == courtId && cs.SportId == sportId)
-            .Select(cs => (Guid?)cs.Id)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("This court does not have this sport.");
+        if (!await db.CourtUnits.AnyAsync(cu => cu.Id == courtUnitId && cu.CourtId == courtId, cancellationToken))
+        {
+            throw CourtUnitService.CourtUnitNotFound();
+        }
     }
 
-    private async Task<CourtSportPricePeriod> FindAsync(Guid courtSportId, Guid periodId, CancellationToken cancellationToken) =>
-        await db.CourtSportPricePeriods
-            .FirstOrDefaultAsync(p => p.Id == periodId && p.CourtSportId == courtSportId, cancellationToken)
+    private async Task<CourtUnitPricePeriod> FindAsync(Guid courtUnitId, Guid periodId, CancellationToken cancellationToken) =>
+        await db.CourtUnitPricePeriods
+            .FirstOrDefaultAsync(p => p.Id == periodId && p.CourtUnitId == courtUnitId, cancellationToken)
         ?? throw new NotFoundException("Price period not found.");
 
     private static (DayOfWeek Day, TimeOnly StartsAt, TimeOnly EndsAt, decimal Price) Validate(PricePeriodRequest request)
@@ -123,22 +122,22 @@ public sealed class CourtSportPricePeriodService(IApplicationDbContext db, TimeP
             errors.Add("ends_at", "End time must be later than start time; a period cannot cross midnight.");
         }
 
-        var price = CourtSportInputRules.PricePerHour(request.PricePerHour, errors);
+        var price = CourtUnitInputRules.PricePerHour(request.PricePerHour, errors);
         errors.ThrowIfAny();
         return (day, startsAt!.Value, endsAt!.Value, price);
     }
 
     private async Task EnsureNoOverlapAsync(
-        Guid courtSportId,
+        Guid courtUnitId,
         Guid? excludedPeriodId,
         DayOfWeek day,
         TimeOnly startsAt,
         TimeOnly endsAt,
         CancellationToken cancellationToken)
     {
-        var sameDay = await db.CourtSportPricePeriods
+        var sameDay = await db.CourtUnitPricePeriods
             .AsNoTracking()
-            .Where(p => p.CourtSportId == courtSportId && p.DayOfWeek == day && p.Id != excludedPeriodId)
+            .Where(p => p.CourtUnitId == courtUnitId && p.DayOfWeek == day && p.Id != excludedPeriodId)
             .ToListAsync(cancellationToken);
 
         var clash = sameDay.OrderBy(p => p.StartsAt).FirstOrDefault(p => p.Overlaps(day, startsAt, endsAt));

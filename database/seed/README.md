@@ -2,8 +2,8 @@
 
 Two independent scripts fill a **local development** database. Neither is a migration, the API never runs them, and the automated tests do not use them. Never run them against a production database.
 
-- [`dev-sample-data.sql`](#dev-sample-datasql): accounts for every role (all can log in), sport profiles, courts, bookings and play requests. Start here.
-- [`dev-court-discovery.sql`](#dev-court-discoverysql): edge cases for court discovery (a court with no sports, one with no hours, an inactive court).
+- [`dev-sample-data.sql`](#dev-sample-datasql): accounts for every role (all can log in), sport profiles, venues (courts) with several court units, bookings and play requests. Start here.
+- [`dev-court-discovery.sql`](#dev-court-discoverysql): edge cases for court discovery (a court with no court units, one with no hours, an inactive court).
 
 Both are run the same way (see [Running a script](#running-a-script)) and can be run in either order, as often as you like.
 
@@ -25,39 +25,40 @@ Every account logs in with the development password **`SportMate@123`**.
 | `linh.vo@sportmate.local` | Võ Thùy Linh | User | Active | Tennis 3, Badminton 3, Pickleball 2 |
 | `khoa.dang@sportmate.local` | Đặng Anh Khoa | User | **Suspended** | Football 2 |
 
-### Courts
+### Courts (venues) and court units
 
-All courts use `Asia/Ho_Chi_Minh` and are open every day 06:00–22:00, except where noted. Prices are VND per hour: the default price, then the time-of-week price periods.
+All courts use `Asia/Ho_Chi_Minh` and are open every day 06:00–22:00, except where noted. Each court has court units (the bookable courts, one sport each). Prices are VND per hour: the default price of each court unit, then the time-of-week price periods.
 
-| Court | Owner | City | Sports (default price) | Notes |
+| Court | Owner | City | Court units (default price) | Notes |
 |---|---|---|---|---|
-| Thao Dien Sports Hub | Minh | Ho Chi Minh City | Football 350,000; Basketball 220,000; Volleyball 180,000 | One physical court, three sports. 07:00–23:00 at weekends |
-| Phu Nhuan Pickleball & Tennis | Minh | Ho Chi Minh City | Pickleball 130,000; Tennis 160,000 | |
-| Ba Dinh Badminton Hall | Lan | Hanoi | Badminton 110,000; Table Tennis 70,000 | |
-| Tay Ho Tennis Court | Lan | Hanoi | Tennis 180,000 | |
-| My Khe Beach Volleyball | Lan | Da Nang | Volleyball 150,000 | 05:30–19:00 |
-| Go Vap Mini Pitch | Minh | Ho Chi Minh City | Football 300,000 | **Inactive**: hidden from discovery |
+| Thao Dien Sports Hub | Minh | Ho Chi Minh City | Pitch A, Pitch B (football 350,000); Basketball Court 220,000; Volleyball Court 180,000 | 07:00–23:00 at weekends |
+| Phu Nhuan Pickleball & Tennis | Minh | Ho Chi Minh City | Pickleball 1, 2, 3 (130,000); Tennis Court 160,000 | |
+| Ba Dinh Badminton Hall | Lan | Hanoi | Court 1, 2, 3 (badminton 110,000); VIP Court (badminton 150,000); Table 1, 2 (table tennis 70,000) | |
+| Tay Ho Tennis Court | Lan | Hanoi | Court 1, Court 2 (tennis 180,000) | |
+| My Khe Beach Volleyball | Lan | Da Nang | Sand Court 1, Sand Court 2 (volleyball 150,000) | 05:30–19:00 |
+| Go Vap Mini Pitch | Minh | Ho Chi Minh City | Pitch 1 (football 300,000) | **Inactive**: hidden from discovery |
 
 Price periods (court-local):
 
-| Court sport | Days | Time | Price |
+| Court units | Days | Time | Price |
 |---|---|---|---|
-| Thao Dien football | Mon–Fri | 17:00–23:00 | 450,000 |
-| Thao Dien football | Sat–Sun | 07:00–23:00 | 450,000 |
-| Thao Dien basketball | Mon–Fri | 17:00–22:00 | 260,000 |
-| Thao Dien volleyball | Sat–Sun | 07:00–23:00 | 220,000 |
-| Phu Nhuan pickleball | every day | 17:00–22:00 | 160,000 |
-| Phu Nhuan tennis | Sat–Sun | 06:00–22:00 | 200,000 |
-| Ba Dinh badminton | every day | 06:00–08:00 | 90,000 |
-| Ba Dinh badminton | Mon–Fri | 17:00–21:00 | 140,000 |
-| Tay Ho tennis | every day | 17:00–22:00 | 220,000 |
-| My Khe volleyball | Sat–Sun | 05:30–19:00 | 180,000 |
+| Thao Dien Pitch A and Pitch B | Mon–Fri | 17:00–23:00 | 450,000 |
+| Thao Dien Pitch A and Pitch B | Sat–Sun | 07:00–23:00 | 450,000 |
+| Thao Dien Basketball Court | Mon–Fri | 17:00–22:00 | 260,000 |
+| Thao Dien Volleyball Court | Sat–Sun | 07:00–23:00 | 220,000 |
+| Phu Nhuan Pickleball 1, 2, 3 | every day | 17:00–22:00 | 160,000 |
+| Phu Nhuan Tennis Court | Sat–Sun | 06:00–22:00 | 200,000 |
+| Ba Dinh Court 1, 2, 3 | every day | 06:00–08:00 | 90,000 |
+| Ba Dinh Court 1, 2, 3 | Mon–Fri | 17:00–21:00 | 140,000 |
+| Ba Dinh VIP Court | Mon–Fri | 17:00–21:00 | 190,000 |
+| Tay Ho Court 1 and Court 2 | every day | 17:00–22:00 | 220,000 |
+| My Khe Sand Court 1 and 2 | Sat–Sun | 05:30–19:00 | 180,000 |
 
 ### Bookings and play requests
 
 Their times are relative to the day the script runs (court-local), so there is always history and upcoming activity:
 
-- **Bookings** (whole 30-minute slots, totals calculated from the price periods) in every status: Completed (7 and 2 days ago), NoShow (3 days ago), Confirmed (in 1–5 days, including Minh booking Lan's court as a normal user), Cancelled by the booker, Cancelled because the hold expired, and one **Pending** hold created when the script runs (it blocks the court for 15 minutes, then expires).
+- **Bookings** (whole 30-minute slots, totals calculated from the price periods) in every status: Completed (7 and 2 days ago), NoShow (3 days ago), Confirmed (in 1–5 days, including Minh booking Lan's court as a normal user), Cancelled by the booker, Cancelled because the hold expired, and one **Pending** hold created when the script runs (it blocks its court unit for 15 minutes, then expires). Tomorrow 18:00–19:00 both Ba Dinh Court 1 and Court 2 are booked, showing that court units of one venue are booked independently.
 - **Play requests** in every status: Open with accepted and pending players, Full (1 of 1 accepted), Open with a withdrawn and a rejected player, Open with no participants (so the host can still edit every detail), Cancelled, Completed (5 days ago), and an Open request hosted by a CourtOwner.
 
 Log in as the host (An, Chi, Binh, Linh, Duc or Minh) to see and manage participants, or as Minh, Lan or the Admin to manage courts and their bookings.
@@ -79,11 +80,11 @@ To own the `dev-court-discovery.sql` courts with a real login, run `dev-sample-d
 
 ### What it creates
 
-| Id | Court | Status | City | Sports (VND per hour) | Operating hours (court-local) |
+| Id | Court | Status | City | Court units, named after their sport (VND per hour) | Operating hours (court-local) |
 |---|---|---|---|---|---|
 | `5eed0000-0000-4000-8000-000000000001` | SportMate Tennis Center | Active | Ho Chi Minh City | Tennis 150,000; Pickleball 120,000 | Mon 06:00–12:00 **and** 16:00–22:00; Tue–Fri 06:00–22:00; Sat 07:00–23:00; Sun 07:00–22:00 |
 | `5eed0000-0000-4000-8000-000000000002` | SportMate Badminton Arena | Active | Ho Chi Minh City | Badminton 100,000; Table Tennis 80,000; Basketball 180,000 | Mon–Fri 06:00–22:00; Sat–Sun 07:00–21:00 |
-| `5eed0000-0000-4000-8000-000000000003` | SportMate Community Court | Active | Thu Duc City | **none** (active court with no sports) | Mon–Sat 06:00–20:00; closed Sunday |
+| `5eed0000-0000-4000-8000-000000000003` | SportMate Community Court | Active | Thu Duc City | **none** (active court with no court units) | Mon–Sat 06:00–20:00; closed Sunday |
 | `5eed0000-0000-4000-8000-000000000004` | SportMate Training Court | Active | Hanoi | Badminton 90,000 | **none** (active court with no operating hours) |
 | `5eed0000-0000-4000-8000-000000000005` | SportMate Closed Court | **Inactive** | Ho Chi Minh City | Tennis 140,000 | Every day 06:00–22:00 |
 
@@ -97,9 +98,9 @@ The courts need an owner. By default the script creates one account for that, `d
 
 Safe to run as often as you like; it never creates duplicates:
 
-- Every seed row has a fixed id starting with `5eed0000-` and is inserted or updated in place. Court sports are also matched on the unique (court, sport) pair.
+- Every seed row has a fixed id starting with `5eed0000-` and is inserted or updated in place. Court units are also matched on the unique (court, name) pair.
 - Rerunning restores the seed courts' details, prices, status and operating hours to the values above (for example after you edited them in the app), and replaces any extra operating periods added to the seed courts.
-- It never drops, truncates or deletes anything else, and does not touch other users, courts, sports or bookings. Extra court sports added to a seed court are left as they are.
+- It never drops, truncates or deletes anything else, and does not touch other users, courts, sports or bookings. Extra court units added to a seed court are left as they are.
 - It runs in one transaction: if anything fails (for example `@owner_email` is not an active CourtOwner, or a sport is missing or inactive), nothing is changed.
 
 To remove the seed data again, deactivate the seed courts (set `status = 2`) rather than deleting them, like any other court.
@@ -120,7 +121,7 @@ In a GUI client, run the file as a **script**, not as a single statement:
 - **DBeaver**: open the file in a SQL editor on the `sportmate` database and use *Execute SQL Script* (**Alt+X**). *Execute SQL Statement* (Ctrl+Enter) sends the whole file as one statement, and MySQL rejects it with `SQL Error [1064]` near the second statement (`SET @now = …`). Nothing is changed when that happens.
 - **MySQL Workbench**: open the file and use *Execute* (the lightning bolt, Ctrl+Shift+Enter), not *Execute current statement*.
 
-`dev-sample-data.sql` ends by printing how many seed rows each table has (9 users, 20 sport profiles, 6 courts, 10 court sports, 42 operating periods, 44 price periods, 10 bookings, 7 play requests, 7 participants). `dev-court-discovery.sql` ends by printing each of its courts with its number of sports and operating periods:
+`dev-sample-data.sql` ends by printing how many seed rows each table has (9 users, 20 sport profiles, 6 courts, 19 court units, 42 operating periods, 103 price periods, 11 bookings, 7 play requests, 7 participants). `dev-court-discovery.sql` ends by printing each of its courts with its number of court units and operating periods:
 
 ```text
 SportMate Tennis Center     Active    2  8

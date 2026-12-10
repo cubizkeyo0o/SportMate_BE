@@ -6,7 +6,8 @@ using SportMate.Domain.Enums;
 namespace SportMate.Application.Bookings;
 
 /// <summary>
-/// A booking. <c>*_utc</c> fields are UTC instants; <c>local_*</c> fields are the same start and end as
+/// A booking of one court unit (<paramref name="CourtUnitId"/>) of the venue <paramref name="CourtId"/>.
+/// <c>*_utc</c> fields are UTC instants; <c>local_*</c> fields are the same start and end as
 /// wall-clock time of the court (<paramref name="TimeZoneId"/>). <paramref name="HoldExpiresAtUtc"/> is set
 /// only while the booking is Pending.
 /// </summary>
@@ -14,7 +15,8 @@ public sealed record BookingResponse(
     Guid Id,
     Guid UserId,
     Guid CourtId,
-    Guid CourtSportId,
+    Guid CourtUnitId,
+    string CourtUnitName,
     SportSummaryResponse Sport,
     DateTime StartsAtUtc,
     DateTime EndsAtUtc,
@@ -32,20 +34,21 @@ public sealed record BookingResponse(
     DateTime UpdatedAtUtc)
 {
     /// <summary>
-    /// <paramref name="booking"/> must have Court and CourtSport.Sport loaded.
+    /// <paramref name="booking"/> must have Court and CourtUnit.Sport loaded.
     /// </summary>
     public static BookingResponse From(Booking booking, TimeSpan holdDuration)
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(booking.Court.TimeZoneId);
         var localStart = TimeZoneInfo.ConvertTimeFromUtc(booking.StartsAtUtc, zone);
         var localEnd = TimeZoneInfo.ConvertTimeFromUtc(booking.EndsAtUtc, zone);
-        var sport = booking.CourtSport.Sport;
+        var sport = booking.CourtUnit.Sport;
 
         return new BookingResponse(
             booking.Id,
             booking.UserId,
             booking.CourtId,
-            booking.CourtSportId,
+            booking.CourtUnitId,
+            booking.CourtUnit.Name,
             new SportSummaryResponse(sport.Id, sport.Name, sport.Slug, sport.IsActive),
             booking.StartsAtUtc,
             booking.EndsAtUtc,
@@ -69,6 +72,6 @@ public sealed record BookingResponse(
 /// offset (e.g. <c>2026-10-01T10:00:00+07:00</c>), in whole minutes. The court, price and status come from
 /// the server.
 /// </summary>
-public sealed record CreateBookingRequest(Guid? CourtSportId, string? StartsAt, string? EndsAt);
+public sealed record CreateBookingRequest(Guid? CourtUnitId, string? StartsAt, string? EndsAt);
 
 public sealed record CancelBookingRequest(string? Reason);

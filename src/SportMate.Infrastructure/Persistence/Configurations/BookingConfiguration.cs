@@ -36,14 +36,15 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .HasForeignKey(x => x.CourtId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne(x => x.CourtSport)
+        builder.HasOne(x => x.CourtUnit)
             .WithMany()
-            .HasForeignKey(x => new { x.CourtSportId, x.CourtId })
+            .HasForeignKey(x => new { x.CourtUnitId, x.CourtId })
             .HasPrincipalKey(cs => new { cs.Id, cs.CourtId })
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Supports the overlap query for a physical court. This index is not a concurrency
-        // guard: callers must lock the courts row (SELECT ... FOR UPDATE) before checking.
+        // Support the overlap query for a court unit and the venue's booking lists. These indexes are not a
+        // concurrency guard: callers must lock the venue's courts row (SELECT ... FOR UPDATE) before checking.
+        builder.HasIndex(x => new { x.CourtUnitId, x.StartsAtUtc, x.EndsAtUtc });
         builder.HasIndex(x => new { x.CourtId, x.StartsAtUtc, x.EndsAtUtc });
         builder.HasIndex(x => new { x.UserId, x.StartsAtUtc });
     }

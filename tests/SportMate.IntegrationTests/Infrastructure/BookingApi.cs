@@ -8,8 +8,8 @@ using SportMate.Infrastructure.Persistence.Seed;
 namespace SportMate.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Helpers for booking tests: a court with two sports and weekly operating hours, local timestamps, and the
-/// booking endpoints.
+/// Helpers for booking tests: a venue with three court units (two tennis, one badminton) and weekly operating
+/// hours, local timestamps, and the booking endpoints.
 /// </summary>
 public static class BookingApi
 {
@@ -45,11 +45,12 @@ public static class BookingApi
         var court = await CourtApi.ReadCourtAsync(created);
 
         var now = DateTime.UtcNow;
-        var tennis = new CourtSport(court.Id, Tennis, TennisPrice, "VND", now);
-        var badminton = new CourtSport(court.Id, Badminton, BadmintonPrice, "VND", now);
+        var tennis = new CourtUnit(court.Id, "Tennis 1", Tennis, TennisPrice, "VND", now);
+        var secondTennis = new CourtUnit(court.Id, "Tennis 2", Tennis, TennisPrice, "VND", now);
+        var badminton = new CourtUnit(court.Id, "Badminton 1", Badminton, BadmintonPrice, "VND", now);
         await factory.WithDbAsync(async db =>
         {
-            db.CourtSports.AddRange(tennis, badminton);
+            db.CourtUnits.AddRange(tennis, secondTennis, badminton);
             foreach (var day in days ?? Enum.GetValues<DayOfWeek>())
             {
                 foreach (var (opens, closes) in periods ?? DefaultPeriods)
@@ -63,7 +64,7 @@ public static class BookingApi
             await db.SaveChangesAsync();
         });
 
-        return new ArrangedCourt(admin, owner, court, tennis.Id, badminton.Id);
+        return new ArrangedCourt(admin, owner, court, tennis.Id, badminton.Id, secondTennis.Id);
     }
 
     /// <summary>
@@ -81,8 +82,8 @@ public static class BookingApi
     public static string VietnamTime(DateOnly date, string time) =>
         $"{date:yyyy-MM-dd}T{time}:00+07:00";
 
-    public static object Body(Guid courtSportId, string startsAt, string endsAt) =>
-        new { court_sport_id = courtSportId, starts_at = startsAt, ends_at = endsAt };
+    public static object Body(Guid courtUnitId, string startsAt, string endsAt) =>
+        new { court_unit_id = courtUnitId, starts_at = startsAt, ends_at = endsAt };
 
     public static Task<HttpResponseMessage> CreateAsync(HttpClient client, string token, object body) =>
         client.SendAsync(AuthApi.Authorized(HttpMethod.Post, BasePath, token, body));
@@ -114,8 +115,9 @@ public static class BookingApi
         AuthApi.AuthDto Admin,
         AuthApi.AuthDto Owner,
         CourtApi.CourtDto Court,
-        Guid TennisCourtSportId,
-        Guid BadmintonCourtSportId);
+        Guid TennisCourtUnitId,
+        Guid BadmintonCourtUnitId,
+        Guid SecondTennisCourtUnitId);
 
     public sealed record SportDto(Guid Id, string Name, string Slug, bool IsActive);
 
@@ -123,7 +125,8 @@ public static class BookingApi
         Guid Id,
         Guid UserId,
         Guid CourtId,
-        Guid CourtSportId,
+        Guid CourtUnitId,
+        string CourtUnitName,
         SportDto Sport,
         DateTime StartsAtUtc,
         DateTime EndsAtUtc,

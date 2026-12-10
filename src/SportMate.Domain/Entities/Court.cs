@@ -4,8 +4,8 @@ using SportMate.Domain.Enums;
 namespace SportMate.Domain.Entities;
 
 /// <summary>
-/// One physical court. Several sports may be played on it (see <see cref="CourtSport"/>),
-/// and bookings for any of them conflict with each other.
+/// A venue: one sports facility with an owner, address, time zone and operating hours. It contains the
+/// bookable physical courts (<see cref="CourtUnit"/>), each set up for one sport.
 /// </summary>
 public sealed class Court : Entity
 {
@@ -74,7 +74,7 @@ public sealed class Court : Entity
 
     public DateTime UpdatedAtUtc { get; private set; }
 
-    public ICollection<CourtSport> CourtSports { get; private set; } = new List<CourtSport>();
+    public ICollection<CourtUnit> CourtUnits { get; private set; } = new List<CourtUnit>();
 
     public ICollection<CourtOperatingHour> OperatingHours { get; private set; } = new List<CourtOperatingHour>();
 

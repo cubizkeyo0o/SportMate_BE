@@ -43,7 +43,7 @@ public static class BookingSlots
     /// </summary>
     public static decimal TotalPrice(
         decimal defaultPricePerHour,
-        IEnumerable<CourtSportPricePeriod> periodsOfDay,
+        IEnumerable<CourtUnitPricePeriod> periodsOfDay,
         TimeOnly from,
         TimeOnly to)
     {
@@ -57,7 +57,7 @@ public static class BookingSlots
     /// </summary>
     public static decimal PricePerHourAt(
         decimal defaultPricePerHour,
-        IEnumerable<CourtSportPricePeriod> periodsOfDay,
+        IEnumerable<CourtUnitPricePeriod> periodsOfDay,
         TimeOnly slotStart,
         TimeOnly slotEnd) =>
         periodsOfDay.FirstOrDefault(p => p.Contains(slotStart, slotEnd))?.PricePerHour ?? defaultPricePerHour;

@@ -13,8 +13,8 @@ public sealed class BookingLifecycleTests
 
     private static Booking Create()
     {
-        var courtSport = new CourtSport(Guid.NewGuid(), Guid.NewGuid(), 100_000m, "VND", Created);
-        return new Booking(Guid.NewGuid(), courtSport, Start, End, 100_000m, Created);
+        var courtUnit = new CourtUnit(Guid.NewGuid(), "Court 1", Guid.NewGuid(), 100_000m, "VND", Created);
+        return new Booking(Guid.NewGuid(), courtUnit, Start, End, 100_000m, Created);
     }
 
     private static Booking Confirmed()
@@ -106,8 +106,8 @@ public sealed class BookingLifecycleTests
     public void Confirm_AtOrAfterStart_IsRejected(int minutesAfterStart)
     {
         // Created 10 minutes before the start, so the 15-minute hold is still running at the start.
-        var courtSport = new CourtSport(Guid.NewGuid(), Guid.NewGuid(), 100_000m, "VND", Created);
-        var booking = new Booking(Guid.NewGuid(), courtSport, Start, End, 100_000m, Start.AddMinutes(-10));
+        var courtUnit = new CourtUnit(Guid.NewGuid(), "Court 1", Guid.NewGuid(), 100_000m, "VND", Created);
+        var booking = new Booking(Guid.NewGuid(), courtUnit, Start, End, 100_000m, Start.AddMinutes(-10));
 
         Assert.Throws<DomainException>(() => booking.Confirm(Hold, Start.AddMinutes(minutesAfterStart)));
         Assert.Equal(BookingStatus.Pending, booking.Status);

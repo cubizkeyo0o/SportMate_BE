@@ -15,24 +15,26 @@ public enum SlotStatus
 }
 
 /// <summary>
-/// The 30-minute slots of every court that offers <paramref name="Sport"/>, on the local calendar day
-/// <paramref name="Date"/> of each court.
+/// The 30-minute slots of each bookable court unit of <paramref name="Sport"/> in one venue, on the venue's
+/// local calendar day <paramref name="Date"/>.
 /// </summary>
-/// <param name="Date">"yyyy-MM-dd", the requested day in each court's local time.</param>
+/// <param name="Date">"yyyy-MM-dd", the requested day in the venue's local time.</param>
 /// <param name="SlotMinutes">Length of one slot (30).</param>
 public sealed record CourtAvailabilityResponse(
     string Date,
+    DiscoveredCourtResponse Court,
     SportResponse Sport,
     int SlotMinutes,
-    IReadOnlyList<CourtSlotsResponse> Courts);
+    IReadOnlyList<CourtUnitSlotsResponse> Units);
 
 /// <summary>
-/// One court's slots for the day, from its earliest opening to its latest closing time; empty when the court
-/// has no operating hours that day. <paramref name="CourtSportId"/> is passed to <c>POST /api/v1/bookings</c>.
+/// One court unit's slots for the day, from the venue's earliest opening to its latest closing time; empty when
+/// the venue has no operating hours that day. <paramref name="CourtUnitId"/> is passed to
+/// <c>POST /api/v1/bookings</c>.
 /// </summary>
-public sealed record CourtSlotsResponse(
-    DiscoveredCourtResponse Court,
-    Guid CourtSportId,
+public sealed record CourtUnitSlotsResponse(
+    Guid CourtUnitId,
+    string Name,
     string Currency,
     IReadOnlyList<SlotResponse> Slots);
 

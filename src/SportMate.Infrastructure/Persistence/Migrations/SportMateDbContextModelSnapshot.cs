@@ -42,9 +42,9 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("court_id");
 
-                    b.Property<Guid>("CourtSportId")
+                    b.Property<Guid>("CourtUnitId")
                         .HasColumnType("char(36)")
-                        .HasColumnName("court_sport_id");
+                        .HasColumnName("court_unit_id");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime(6)")
@@ -83,14 +83,17 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_bookings");
 
-                    b.HasIndex("CourtSportId", "CourtId")
-                        .HasDatabaseName("ix_bookings_court_sport_id_court_id");
+                    b.HasIndex("CourtUnitId", "CourtId")
+                        .HasDatabaseName("ix_bookings_court_unit_id_court_id");
 
                     b.HasIndex("UserId", "StartsAtUtc")
                         .HasDatabaseName("ix_bookings_user_id_starts_at_utc");
 
                     b.HasIndex("CourtId", "StartsAtUtc", "EndsAtUtc")
                         .HasDatabaseName("ix_bookings_court_id_starts_at_utc_ends_at_utc");
+
+                    b.HasIndex("CourtUnitId", "StartsAtUtc", "EndsAtUtc")
+                        .HasDatabaseName("ix_bookings_court_unit_id_starts_at_utc_ends_at_utc");
 
                     b.ToTable("bookings", null, t =>
                         {
@@ -223,7 +226,7 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("SportMate.Domain.Entities.CourtSport", b =>
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtUnit", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)")
@@ -246,6 +249,12 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("is_active");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("name");
+
                     b.Property<decimal>("PricePerHour")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)")
@@ -260,33 +269,33 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .HasColumnName("updated_at_utc");
 
                     b.HasKey("Id")
-                        .HasName("pk_court_sports");
+                        .HasName("pk_court_units");
 
                     b.HasAlternateKey("Id", "CourtId")
-                        .HasName("ak_court_sports_id_court_id");
+                        .HasName("ak_court_units_id_court_id");
 
                     b.HasIndex("SportId")
-                        .HasDatabaseName("ix_court_sports_sport_id");
+                        .HasDatabaseName("ix_court_units_sport_id");
 
-                    b.HasIndex("CourtId", "SportId")
+                    b.HasIndex("CourtId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_court_sports_court_id_sport_id");
+                        .HasDatabaseName("ix_court_units_court_id_name");
 
-                    b.ToTable("court_sports", null, t =>
+                    b.ToTable("court_units", null, t =>
                         {
-                            t.HasCheckConstraint("ck_court_sports_price_per_hour", "price_per_hour >= 0");
+                            t.HasCheckConstraint("ck_court_units_price_per_hour", "price_per_hour >= 0");
                         });
                 });
 
-            modelBuilder.Entity("SportMate.Domain.Entities.CourtSportPricePeriod", b =>
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtUnitPricePeriod", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("CourtSportId")
+                    b.Property<Guid>("CourtUnitId")
                         .HasColumnType("char(36)")
-                        .HasColumnName("court_sport_id");
+                        .HasColumnName("court_unit_id");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime(6)")
@@ -314,19 +323,19 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .HasColumnName("updated_at_utc");
 
                     b.HasKey("Id")
-                        .HasName("pk_court_sport_price_periods");
+                        .HasName("pk_court_unit_price_periods");
 
-                    b.HasIndex("CourtSportId", "DayOfWeek", "StartsAt")
+                    b.HasIndex("CourtUnitId", "DayOfWeek", "StartsAt")
                         .IsUnique()
-                        .HasDatabaseName("ix_court_sport_price_periods_court_sport_id_day_of_week_starts_~");
+                        .HasDatabaseName("ix_court_unit_price_periods_court_unit_id_day_of_week_starts_at");
 
-                    b.ToTable("court_sport_price_periods", null, t =>
+                    b.ToTable("court_unit_price_periods", null, t =>
                         {
-                            t.HasCheckConstraint("ck_court_sport_price_periods_day_of_week", "day_of_week BETWEEN 0 AND 6");
+                            t.HasCheckConstraint("ck_court_unit_price_periods_day_of_week", "day_of_week BETWEEN 0 AND 6");
 
-                            t.HasCheckConstraint("ck_court_sport_price_periods_price", "price_per_hour >= 0");
+                            t.HasCheckConstraint("ck_court_unit_price_periods_price", "price_per_hour >= 0");
 
-                            t.HasCheckConstraint("ck_court_sport_price_periods_time_range", "starts_at < ends_at");
+                            t.HasCheckConstraint("ck_court_unit_price_periods_time_range", "starts_at < ends_at");
                         });
                 });
 
@@ -744,17 +753,17 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_bookings_users_user_id");
 
-                    b.HasOne("SportMate.Domain.Entities.CourtSport", "CourtSport")
+                    b.HasOne("SportMate.Domain.Entities.CourtUnit", "CourtUnit")
                         .WithMany()
-                        .HasForeignKey("CourtSportId", "CourtId")
+                        .HasForeignKey("CourtUnitId", "CourtId")
                         .HasPrincipalKey("Id", "CourtId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_bookings_court_sports_court_sport_id_court_id");
+                        .HasConstraintName("fk_bookings_court_units_court_unit_id_court_id");
 
                     b.Navigation("Court");
 
-                    b.Navigation("CourtSport");
+                    b.Navigation("CourtUnit");
 
                     b.Navigation("User");
                 });
@@ -783,37 +792,37 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                     b.Navigation("Court");
                 });
 
-            modelBuilder.Entity("SportMate.Domain.Entities.CourtSport", b =>
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtUnit", b =>
                 {
                     b.HasOne("SportMate.Domain.Entities.Court", "Court")
-                        .WithMany("CourtSports")
+                        .WithMany("CourtUnits")
                         .HasForeignKey("CourtId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_court_sports_courts_court_id");
+                        .HasConstraintName("fk_court_units_courts_court_id");
 
                     b.HasOne("SportMate.Domain.Entities.Sport", "Sport")
                         .WithMany()
                         .HasForeignKey("SportId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_court_sports_sports_sport_id");
+                        .HasConstraintName("fk_court_units_sports_sport_id");
 
                     b.Navigation("Court");
 
                     b.Navigation("Sport");
                 });
 
-            modelBuilder.Entity("SportMate.Domain.Entities.CourtSportPricePeriod", b =>
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtUnitPricePeriod", b =>
                 {
-                    b.HasOne("SportMate.Domain.Entities.CourtSport", "CourtSport")
+                    b.HasOne("SportMate.Domain.Entities.CourtUnit", "CourtUnit")
                         .WithMany("PricePeriods")
-                        .HasForeignKey("CourtSportId")
+                        .HasForeignKey("CourtUnitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_court_sport_price_periods_court_sports_court_sport_id");
+                        .HasConstraintName("fk_court_unit_price_periods_court_units_court_unit_id");
 
-                    b.Navigation("CourtSport");
+                    b.Navigation("CourtUnit");
                 });
 
             modelBuilder.Entity("SportMate.Domain.Entities.PlayRequest", b =>
@@ -895,12 +904,12 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Bookings");
 
-                    b.Navigation("CourtSports");
+                    b.Navigation("CourtUnits");
 
                     b.Navigation("OperatingHours");
                 });
 
-            modelBuilder.Entity("SportMate.Domain.Entities.CourtSport", b =>
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtUnit", b =>
                 {
                     b.Navigation("PricePeriods");
                 });

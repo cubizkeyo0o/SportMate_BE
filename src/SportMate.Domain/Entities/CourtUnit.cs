@@ -3,18 +3,23 @@ using SportMate.Domain.Common;
 namespace SportMate.Domain.Entities;
 
 /// <summary>
-/// A sport offered on a physical court, with its own hourly price. Never hard-deleted: removing a sport
-/// from a court deactivates the relationship so bookings keep referring to it.
+/// One bookable physical court inside a venue (<see cref="Court"/>), for example "Court 1", named by its
+/// manager. It is set up for exactly one sport, which cannot change afterwards because bookings refer to it,
+/// and has its own default hourly price. Bookings conflict per court unit. Never hard-deleted: removing a
+/// court unit deactivates it so bookings keep referring to it.
 /// </summary>
-public sealed class CourtSport : Entity
+public sealed class CourtUnit : Entity
 {
-    private CourtSport()
+    public const int NameMaxLength = 100;
+
+    private CourtUnit()
     {
     }
 
-    public CourtSport(Guid courtId, Guid sportId, decimal pricePerHour, string currency, DateTime utcNow)
+    public CourtUnit(Guid courtId, string name, Guid sportId, decimal pricePerHour, string currency, DateTime utcNow)
     {
         CourtId = courtId;
+        Name = Guard.NotBlank(name, NameMaxLength, nameof(name));
         SportId = sportId;
         PricePerHour = Guard.Money(pricePerHour, nameof(pricePerHour), allowZero: true);
         Currency = Guard.Currency(currency);
@@ -23,9 +28,17 @@ public sealed class CourtSport : Entity
         UpdatedAtUtc = utcNow;
     }
 
+    /// <summary>
+    /// The venue this court unit belongs to.
+    /// </summary>
     public Guid CourtId { get; private set; }
 
     public Court Court { get; private set; } = null!;
+
+    /// <summary>
+    /// Unique within the venue (case-insensitive).
+    /// </summary>
+    public string Name { get; private set; } = null!;
 
     public Guid SportId { get; private set; }
 
@@ -44,7 +57,23 @@ public sealed class CourtSport : Entity
     /// <summary>
     /// Weekly time ranges with their own hourly price; <see cref="PricePerHour"/> applies to every other time.
     /// </summary>
-    public ICollection<CourtSportPricePeriod> PricePeriods { get; private set; } = new List<CourtSportPricePeriod>();
+    public ICollection<CourtUnitPricePeriod> PricePeriods { get; private set; } = new List<CourtUnitPricePeriod>();
+
+    /// <summary>
+    /// Callers must check the name is not used by another court unit of the venue. Setting the current name is a no-op.
+    /// </summary>
+    public void Rename(string name, DateTime utcNow)
+    {
+        name = Guard.NotBlank(name, NameMaxLength, nameof(name));
+        Guard.Utc(utcNow, nameof(utcNow));
+        if (name == Name)
+        {
+            return;
+        }
+
+        Name = name;
+        UpdatedAtUtc = utcNow;
+    }
 
     /// <summary>
     /// The price is per hour and may be zero. Setting the current price is a no-op.
@@ -65,7 +94,7 @@ public sealed class CourtSport : Entity
     }
 
     /// <summary>
-    /// Setting the current state is a no-op. Callers must not reactivate a relationship whose sport is inactive.
+    /// Setting the current state is a no-op. Callers must not reactivate a court unit whose sport is inactive.
     /// </summary>
     public void SetActive(bool isActive, DateTime utcNow)
     {

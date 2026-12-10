@@ -21,7 +21,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var court = await ArrangeCourtAsync(factory, client);
 
         using var response = await AuthApi.PostAsync(
-            client, BasePath, Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            client, BasePath, Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -35,7 +35,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var before = DateTime.UtcNow;
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:30")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:30")));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var booking = await ReadAsync(response);
@@ -43,7 +43,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         Assert.Equal("pending", booking.Status);
         Assert.Equal(user.User.Id, booking.UserId);
         Assert.Equal(court.Court.Id, booking.CourtId);
-        Assert.Equal(court.TennisCourtSportId, booking.CourtSportId);
+        Assert.Equal(court.TennisCourtUnitId, booking.CourtUnitId);
         Assert.Equal(new SportDto(Tennis, "Tennis", "tennis", true), booking.Sport);
         Assert.Equal(Utc(Day, 3, 0), booking.StartsAtUtc);
         Assert.Equal(Utc(Day, 4, 30), booking.EndsAtUtc);
@@ -78,7 +78,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var caller = await CourtApi.LoginWithRoleAsync(factory, client, role);
 
         var booking = await CreateBookingAsync(client, caller.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         Assert.Equal(caller.User.Id, booking.UserId);
     }
@@ -90,7 +90,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var court = await ArrangeCourtAsync(factory, client);
 
         var booking = await CreateBookingAsync(client, court.Owner.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         Assert.Equal(court.Owner.User.Id, booking.UserId);
     }
@@ -106,7 +106,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
 
         var booking = await CreateBookingAsync(client, bob.AccessToken, new
         {
-            court_sport_id = court.TennisCourtSportId,
+            court_unit_id = court.TennisCourtUnitId,
             starts_at = VietnamTime(Day, "10:00"),
             ends_at = VietnamTime(Day, "11:00"),
             user_id = alice.User.Id,
@@ -127,7 +127,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task Create_UnknownCourtSport_Returns404()
+    public async Task Create_UnknownCourtUnit_Returns404()
     {
         using var client = factory.CreateClient();
         var user = await AuthApi.RegisterAndLoginAsync(client);
@@ -139,7 +139,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task Create_WithoutCourtSport_Returns400()
+    public async Task Create_WithoutCourtUnit_Returns400()
     {
         using var client = factory.CreateClient();
         var user = await AuthApi.RegisterAndLoginAsync(client);
@@ -147,7 +147,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         using var response = await CreateAsync(client, user.AccessToken,
             new { starts_at = VietnamTime(Day, "10:00"), ends_at = VietnamTime(Day, "11:00") });
 
-        await CreateCourtTests.AssertValidationErrorAsync(response, "court_sport_id");
+        await CreateCourtTests.AssertValidationErrorAsync(response, "court_unit_id");
     }
 
     // ---- timestamps ----
@@ -164,7 +164,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, $"{Day:yyyy-MM-dd}{start}", $"{Day:yyyy-MM-dd}{end}"));
+            Body(court.TennisCourtUnitId, $"{Day:yyyy-MM-dd}{start}", $"{Day:yyyy-MM-dd}{end}"));
 
         Assert.Equal(Utc(Day, 3, 0), booking.StartsAtUtc);
         Assert.Equal(Utc(Day, 4, 0), booking.EndsAtUtc);
@@ -185,7 +185,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, $"{Day:yyyy-MM-dd}{start}", $"{Day:yyyy-MM-dd}{end}"));
+            Body(court.TennisCourtUnitId, $"{Day:yyyy-MM-dd}{start}", $"{Day:yyyy-MM-dd}{end}"));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, field);
         await AssertNoBookingsAsync(court.Court.Id);
@@ -199,8 +199,8 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
         var thisMinute = new DateTime(DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
 
-        using var now = await CreateAsync(client, user.AccessToken, Body(court.TennisCourtSportId, Iso(thisMinute), Iso(thisMinute.AddMinutes(30))));
-        using var past = await CreateAsync(client, user.AccessToken, Body(court.TennisCourtSportId, Iso(thisMinute.AddDays(-1)), Iso(thisMinute.AddDays(-1).AddHours(1))));
+        using var now = await CreateAsync(client, user.AccessToken, Body(court.TennisCourtUnitId, Iso(thisMinute), Iso(thisMinute.AddMinutes(30))));
+        using var past = await CreateAsync(client, user.AccessToken, Body(court.TennisCourtUnitId, Iso(thisMinute.AddDays(-1)), Iso(thisMinute.AddDays(-1).AddHours(1))));
 
         await CreateCourtTests.AssertValidationErrorAsync(now, "starts_at");
         await CreateCourtTests.AssertValidationErrorAsync(past, "starts_at");
@@ -221,7 +221,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, start), VietnamTime(Day, end)));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -239,7 +239,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, start), VietnamTime(Day, end)));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "starts_at");
         await AssertNoBookingsAsync(court.Court.Id);
@@ -253,7 +253,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "starts_at");
     }
@@ -266,7 +266,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "starts_at");
     }
@@ -279,7 +279,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "23:00"), VietnamTime(Day.AddDays(1), "01:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "23:00"), VietnamTime(Day.AddDays(1), "01:00")));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "ends_at");
     }
@@ -296,7 +296,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var previousUtcDay = Day.AddDays(-1);
 
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, $"{previousUtcDay:yyyy-MM-dd}T23:30:00Z", $"{Day:yyyy-MM-dd}T00:30:00Z"));
+            Body(court.TennisCourtUnitId, $"{previousUtcDay:yyyy-MM-dd}T23:30:00Z", $"{Day:yyyy-MM-dd}T00:30:00Z"));
 
         Assert.Equal(Day.ToString("yyyy-MM-dd"), booking.LocalDate);
         Assert.Equal(("06:30", "07:30"), (booking.LocalStartTime, booking.LocalEndTime));
@@ -312,7 +312,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var previousUtcDay = Day.AddDays(-1);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, $"{previousUtcDay:yyyy-MM-dd}T23:30:00Z", $"{Day:yyyy-MM-dd}T00:30:00Z"));
+            Body(court.TennisCourtUnitId, $"{previousUtcDay:yyyy-MM-dd}T23:30:00Z", $"{Day:yyyy-MM-dd}T00:30:00Z"));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "starts_at");
     }
@@ -329,7 +329,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
 
         // 01:30 EST -> 03:30 EDT: local 02:00-03:00 does not exist that day.
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, $"{springForward:yyyy-MM-dd}T01:30:00-05:00", $"{springForward:yyyy-MM-dd}T03:30:00-04:00"));
+            Body(court.TennisCourtUnitId, $"{springForward:yyyy-MM-dd}T01:30:00-05:00", $"{springForward:yyyy-MM-dd}T03:30:00-04:00"));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "starts_at");
         await AssertNoBookingsAsync(court.Court.Id);
@@ -347,7 +347,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
 
         // 01:30 happens twice that night (EDT, then EST).
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, $"{fallBack:yyyy-MM-dd}T01:30:00-04:00", $"{fallBack:yyyy-MM-dd}T01:45:00-04:00"));
+            Body(court.TennisCourtUnitId, $"{fallBack:yyyy-MM-dd}T01:30:00-04:00", $"{fallBack:yyyy-MM-dd}T01:45:00-04:00"));
 
         await CreateCourtTests.AssertValidationErrorAsync(response, "starts_at");
     }
@@ -364,7 +364,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var startUtc = TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(new TimeOnly(10, 0)), zone);
 
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, Iso(startUtc), Iso(startUtc.AddHours(1))));
+            Body(court.TennisCourtUnitId, Iso(startUtc), Iso(startUtc.AddHours(1))));
 
         Assert.Equal(zoneId, booking.TimeZoneId);
         Assert.Equal(date.ToString("yyyy-MM-dd"), booking.LocalDate);
@@ -384,25 +384,25 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         }
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
-        await CreateCourtTests.AssertValidationErrorAsync(response, "court_sport_id");
+        await CreateCourtTests.AssertValidationErrorAsync(response, "court_unit_id");
     }
 
     [Fact]
-    public async Task Create_ForInactiveCourtSport_Returns400()
+    public async Task Create_ForInactiveCourtUnit_Returns400()
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
         var user = await AuthApi.RegisterAndLoginAsync(client);
-        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Delete, $"/api/v1/courts/{court.Court.Id}/sports/{Tennis}", court.Admin.AccessToken)))
+        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Delete, $"/api/v1/courts/{court.Court.Id}/units/{court.TennisCourtUnitId}", court.Admin.AccessToken)))
         {
         }
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
-        await CreateCourtTests.AssertValidationErrorAsync(response, "court_sport_id");
+        await CreateCourtTests.AssertValidationErrorAsync(response, "court_unit_id");
     }
 
     [Fact]
@@ -411,19 +411,19 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
         var sport = await factory.AddSportAsync();
-        var courtSport = new SportMate.Domain.Entities.CourtSport(court.Court.Id, sport.Id, 50_000m, "VND", DateTime.UtcNow);
+        var courtUnit = new SportMate.Domain.Entities.CourtUnit(court.Court.Id, "Other court", sport.Id, 50_000m, "VND", DateTime.UtcNow);
         await factory.WithDbAsync(async db =>
         {
-            db.CourtSports.Add(courtSport);
+            db.CourtUnits.Add(courtUnit);
             await db.SaveChangesAsync();
         });
         await factory.SetSportActiveAsync(sport.Id, false);
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(courtSport.Id, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(courtUnit.Id, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
-        await CreateCourtTests.AssertValidationErrorAsync(response, "court_sport_id");
+        await CreateCourtTests.AssertValidationErrorAsync(response, "court_unit_id");
     }
 
     [Fact]
@@ -433,13 +433,13 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var court = await ArrangeCourtAsync(factory, client);
         var user = await AuthApi.RegisterAndLoginAsync(client);
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         using (await CourtApi.UpdateAsync(client, court.Admin.AccessToken, court.Court.Id, CourtApi.UpdateBodyFrom(court.Court, "inactive")))
         {
         }
 
-        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Delete, $"/api/v1/courts/{court.Court.Id}/sports/{Tennis}", court.Admin.AccessToken)))
+        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Delete, $"/api/v1/courts/{court.Court.Id}/units/{court.TennisCourtUnitId}", court.Admin.AccessToken)))
         {
         }
 
@@ -456,14 +456,14 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
     [InlineData("10:00", "10:30", "40000.00")]
     [InlineData("10:30", "12:00", "120000.00")]
     [InlineData("06:00", "14:00", "640000.00")]
-    public async Task Create_CalculatesPriceFromTheCourtSportsHourlyPrice(string start, string end, string expected)
+    public async Task Create_CalculatesPriceFromTheCourtUnitsHourlyPrice(string start, string end, string expected)
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.BadmintonCourtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+            Body(court.BadmintonCourtUnitId, VietnamTime(Day, start), VietnamTime(Day, end)));
 
         Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), booking.TotalPrice);
         Assert.Equal("VND", booking.Currency);
@@ -480,7 +480,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var response = await CreateAsync(client, user.AccessToken,
-            Body(court.BadmintonCourtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+            Body(court.BadmintonCourtUnitId, VietnamTime(Day, start), VietnamTime(Day, end)));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("30-minute", await response.Content.ReadAsStringAsync());
@@ -496,21 +496,21 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         foreach (var (startsAt, endsAt, price) in new[] { ("17:00", "19:00", 120_000m), ("19:00", "22:00", 160_000m) })
         {
             using var add = await client.SendAsync(AuthApi.Authorized(HttpMethod.Post,
-                $"/api/v1/courts/{court.Court.Id}/sports/{Badminton}/price-periods", court.Owner.AccessToken,
+                $"/api/v1/courts/{court.Court.Id}/units/{court.BadmintonCourtUnitId}/price-periods", court.Owner.AccessToken,
                 new { day_of_week = day, starts_at = startsAt, ends_at = endsAt, price_per_hour = price }));
             Assert.Equal(HttpStatusCode.Created, add.StatusCode);
         }
 
         // 16:00-17:00 at the default 80k, 17:00-19:00 at 120k, 19:00-19:30 at 160k.
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.BadmintonCourtSportId, VietnamTime(Day, "16:00"), VietnamTime(Day, "19:30")));
+            Body(court.BadmintonCourtUnitId, VietnamTime(Day, "16:00"), VietnamTime(Day, "19:30")));
 
         Assert.Equal(400_000.00m, booking.TotalPrice);
 
         // Another day has no periods, so the default price applies.
         var nextDay = Day.AddDays(1);
         var other = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.BadmintonCourtSportId, VietnamTime(nextDay, "17:00"), VietnamTime(nextDay, "18:00")));
+            Body(court.BadmintonCourtUnitId, VietnamTime(nextDay, "17:00"), VietnamTime(nextDay, "18:00")));
         Assert.Equal(80_000.00m, other.TotalPrice);
     }
 
@@ -519,15 +519,15 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Put, $"/api/v1/courts/{court.Court.Id}/sports/{Tennis}",
-                   court.Admin.AccessToken, new { price_per_hour = 0.01m, currency = "usd", is_active = true })))
+        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Put, $"/api/v1/courts/{court.Court.Id}/units/{court.TennisCourtUnitId}",
+                   court.Admin.AccessToken, new { name = "Tennis 1", price_per_hour = 0.01m, currency = "usd", is_active = true })))
         {
         }
 
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "10:30")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "10:30")));
 
         Assert.Equal(0.01m, booking.TotalPrice); // 0.005 -> 0.01, not banker's 0.00
         Assert.Equal("USD", booking.Currency);
@@ -540,10 +540,10 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         var court = await ArrangeCourtAsync(factory, client);
         var user = await AuthApi.RegisterAndLoginAsync(client);
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
-        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Put, $"/api/v1/courts/{court.Court.Id}/sports/{Tennis}",
-                   court.Admin.AccessToken, new { price_per_hour = 999_000m, currency = "USD", is_active = true })))
+        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Put, $"/api/v1/courts/{court.Court.Id}/units/{court.TennisCourtUnitId}",
+                   court.Admin.AccessToken, new { name = "Tennis 1", price_per_hour = 999_000m, currency = "USD", is_active = true })))
         {
         }
 
@@ -553,7 +553,7 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
         Assert.Equal("VND", after.Currency);
 
         var next = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "11:00"), VietnamTime(Day, "12:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "11:00"), VietnamTime(Day, "12:00")));
         Assert.Equal(999_000m, next.TotalPrice);
         Assert.Equal("USD", next.Currency);
     }

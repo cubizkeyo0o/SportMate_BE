@@ -4,14 +4,14 @@ using SportMate.Domain.Enums;
 namespace SportMate.Domain.Entities;
 
 /// <summary>
-/// A reservation of a physical court for one of its sports. Never hard-deleted;
+/// A reservation of one court unit (a physical court of a venue). Never hard-deleted;
 /// history is preserved through <see cref="Status"/>.
 /// </summary>
 /// <remarks>
 /// A new booking is <see cref="BookingStatus.Pending"/>: a hold on the court that lasts a configured
 /// duration from <see cref="CreatedAtUtc"/> and becomes <see cref="BookingStatus.Confirmed"/> when paid.
 /// An unpaid hold expires and is cancelled. Overlap checks alone are not safe under concurrency: callers
-/// creating a booking must lock the <c>courts</c> row (SELECT ... FOR UPDATE) inside a transaction first.
+/// creating a booking must lock the venue's <c>courts</c> row (SELECT ... FOR UPDATE) inside a transaction first.
 /// </remarks>
 public sealed class Booking : Entity
 {
@@ -40,7 +40,7 @@ public sealed class Booking : Entity
 
     public Booking(
         Guid userId,
-        CourtSport courtSport,
+        CourtUnit courtUnit,
         DateTime startsAtUtc,
         DateTime endsAtUtc,
         decimal totalPrice,
@@ -48,12 +48,12 @@ public sealed class Booking : Entity
     {
         Guard.UtcRange(startsAtUtc, endsAtUtc);
         UserId = userId;
-        CourtId = courtSport.CourtId;
-        CourtSportId = courtSport.Id;
+        CourtId = courtUnit.CourtId;
+        CourtUnitId = courtUnit.Id;
         StartsAtUtc = startsAtUtc;
         EndsAtUtc = endsAtUtc;
         TotalPrice = Guard.Money(totalPrice, nameof(totalPrice), allowZero: true);
-        Currency = courtSport.Currency;
+        Currency = courtUnit.Currency;
         Status = BookingStatus.Pending;
         CreatedAtUtc = Guard.Utc(utcNow, nameof(utcNow));
         UpdatedAtUtc = utcNow;
@@ -64,23 +64,25 @@ public sealed class Booking : Entity
     public User User { get; private set; } = null!;
 
     /// <summary>
-    /// The physical court. Always equals the court of <see cref="CourtSport"/>
-    /// (enforced by a composite foreign key).
+    /// The venue. Always equals the venue of <see cref="CourtUnit"/> (enforced by a composite foreign key).
     /// </summary>
     public Guid CourtId { get; private set; }
 
     public Court Court { get; private set; } = null!;
 
-    public Guid CourtSportId { get; private set; }
+    /// <summary>
+    /// The booked court unit: the unit of conflict between bookings.
+    /// </summary>
+    public Guid CourtUnitId { get; private set; }
 
-    public CourtSport CourtSport { get; private set; } = null!;
+    public CourtUnit CourtUnit { get; private set; } = null!;
 
     public DateTime StartsAtUtc { get; private set; }
 
     public DateTime EndsAtUtc { get; private set; }
 
     /// <summary>
-    /// Price snapshot taken at creation; later court-sport price changes do not affect it.
+    /// Price snapshot taken at creation; later court unit price changes do not affect it.
     /// </summary>
     public decimal TotalPrice { get; private set; }
 

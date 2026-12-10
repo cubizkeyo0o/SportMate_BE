@@ -17,11 +17,11 @@ public interface IApplicationDbContext
 
     DbSet<Court> Courts { get; }
 
-    DbSet<CourtSport> CourtSports { get; }
+    DbSet<CourtUnit> CourtUnits { get; }
 
     DbSet<CourtOperatingHour> CourtOperatingHours { get; }
 
-    DbSet<CourtSportPricePeriod> CourtSportPricePeriods { get; }
+    DbSet<CourtUnitPricePeriod> CourtUnitPricePeriods { get; }
 
     DbSet<Sport> Sports { get; }
 
@@ -41,7 +41,7 @@ public interface IApplicationDbContext
 
     /// <summary>
     /// Takes an exclusive row lock on the court (MySQL: <c>SELECT ... FOR UPDATE</c>) that lasts until the
-    /// current transaction ends. This is the serialization point for booking changes on one physical court.
+    /// current transaction ends. This is the serialization point for booking changes on every court unit of the venue.
     /// Must be called inside a transaction.
     /// </summary>
     Task LockCourtForUpdateAsync(Guid courtId, CancellationToken cancellationToken);

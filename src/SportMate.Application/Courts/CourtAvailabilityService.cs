@@ -9,15 +9,16 @@ using SportMate.Domain.Enums;
 namespace SportMate.Application.Courts;
 
 /// <summary>
-/// The slot grid used to pick a booking: for one sport and one day, every Active court offering the sport with
-/// the state and price of each 30-minute slot (docs/BUSINESS_RULES.md section 11.10). Read-only: expired holds
-/// are treated as free but are not cancelled here.
+/// The slot grid used to pick a booking: for one Active venue, one sport and one day, every bookable court unit
+/// of that sport with the state and price of each 30-minute slot (docs/BUSINESS_RULES.md section 11.10).
+/// Read-only: expired holds are treated as free but are not cancelled here.
 /// </summary>
 public sealed class CourtAvailabilityService(IApplicationDbContext db, TimeProvider timeProvider, BookingOptions options)
 {
     private const string DateFormat = "yyyy-MM-dd";
 
     public async Task<CourtAvailabilityResponse> GetAsync(
+        Guid courtId,
         Guid? sportId,
         string? date,
         CancellationToken cancellationToken)
@@ -40,22 +41,22 @@ public sealed class CourtAvailabilityService(IApplicationDbContext db, TimeProvi
 
         errors.ThrowIfAny();
 
+        var court = await CourtDiscoveryService.FindActiveAsync(db, courtId, cancellationToken);
         var sport = await db.Sports
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == sportId && s.IsActive, cancellationToken)
             ?? throw new NotFoundException("Sport not found.");
 
-        var courtSports = await db.CourtSports
+        var courtUnits = await db.CourtUnits
             .AsNoTracking()
-            .Include(cs => cs.Court)
-            .Include(cs => cs.PricePeriods)
-            .Where(cs => cs.SportId == sport.Id && cs.IsActive && cs.Court.Status == CourtStatus.Active)
+            .Include(cu => cu.PricePeriods)
+            .Where(cu => cu.CourtId == court.Id && cu.SportId == sport.Id && cu.IsActive)
             .ToListAsync(cancellationToken);
-        var courtIds = courtSports.Select(cs => cs.CourtId).ToList();
+        var courtUnitIds = courtUnits.Select(cu => cu.Id).ToList();
 
-        var hours = await db.CourtOperatingHours
+        var periodsOfDay = await db.CourtOperatingHours
             .AsNoTracking()
-            .Where(h => courtIds.Contains(h.CourtId))
+            .Where(h => h.CourtId == court.Id && h.DayOfWeek == day.DayOfWeek)
             .ToListAsync(cancellationToken);
 
         // Wide enough for the requested local day in any time zone (UTC-12 to UTC+14).
@@ -65,41 +66,39 @@ public sealed class CourtAvailabilityService(IApplicationDbContext db, TimeProvi
         var holdCutoff = now - options.HoldDuration;
         var bookings = await db.Bookings
             .AsNoTracking()
-            .Where(b => courtIds.Contains(b.CourtId)
+            .Where(b => courtUnitIds.Contains(b.CourtUnitId)
                         && b.StartsAtUtc < windowEnd
                         && b.EndsAtUtc > windowStart
                         && (b.Status == BookingStatus.Confirmed
                             || (b.Status == BookingStatus.Pending && b.CreatedAtUtc > holdCutoff)))
-            .Select(b => new { b.CourtId, b.StartsAtUtc, b.EndsAtUtc })
+            .Select(b => new { b.CourtUnitId, b.StartsAtUtc, b.EndsAtUtc })
             .ToListAsync(cancellationToken);
 
-        var courts = courtSports
-            .OrderBy(cs => cs.Court.Name)
-            .ThenBy(cs => cs.CourtId)
-            .Select(cs =>
+        var units = courtUnits
+            .OrderBy(cu => cu.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(cu => cu.Id)
+            .Select(cu =>
             {
-                var court = cs.Court;
-                var courtBookings = bookings
-                    .Where(b => b.CourtId == court.Id)
+                var unitBookings = bookings
+                    .Where(b => b.CourtUnitId == cu.Id)
                     .Select(b => (b.StartsAtUtc, b.EndsAtUtc))
                     .ToList();
-                var periodsOfDay = hours.Where(h => h.CourtId == court.Id && h.DayOfWeek == day.DayOfWeek).ToList();
-                var pricesOfDay = cs.PricePeriods.Where(p => p.DayOfWeek == day.DayOfWeek).ToList();
-                return new CourtSlotsResponse(
-                    new DiscoveredCourtResponse(
-                        court.Id, court.Name, court.Description, court.Address, court.City,
-                        court.Latitude, court.Longitude, court.TimeZoneId, court.Status),
-                    cs.Id,
-                    cs.Currency,
-                    Slots(court, day, periodsOfDay, cs.PricePerHour, pricesOfDay, courtBookings, now));
+                var pricesOfDay = cu.PricePeriods.Where(p => p.DayOfWeek == day.DayOfWeek).ToList();
+                return new CourtUnitSlotsResponse(
+                    cu.Id,
+                    cu.Name,
+                    cu.Currency,
+                    Slots(court, day, periodsOfDay, cu.PricePerHour, pricesOfDay, unitBookings, now));
             })
             .ToList();
 
+        var sports = await CourtDiscoveryService.SportsOfAsync(db, [court.Id], cancellationToken);
         return new CourtAvailabilityResponse(
             day.ToString(DateFormat, CultureInfo.InvariantCulture),
+            CourtDiscoveryService.ToResponse(court, sports),
             new SportResponse(sport.Id, sport.Name, sport.Slug),
             BookingSlots.SlotMinutes,
-            courts);
+            units);
     }
 
     /// <summary>
@@ -111,7 +110,7 @@ public sealed class CourtAvailabilityService(IApplicationDbContext db, TimeProvi
         DateOnly day,
         IReadOnlyList<CourtOperatingHour> periodsOfDay,
         decimal defaultPricePerHour,
-        IReadOnlyList<CourtSportPricePeriod> pricesOfDay,
+        IReadOnlyList<CourtUnitPricePeriod> pricesOfDay,
         IReadOnlyList<(DateTime Start, DateTime End)> bookings,
         DateTime now)
     {

@@ -16,9 +16,9 @@ public static class DependencyInjection
         services.AddScoped<AuthService>();
         services.AddScoped<UserService>();
         services.AddScoped<CourtService>();
-        services.AddScoped<CourtSportService>();
+        services.AddScoped<CourtUnitService>();
         services.AddScoped<CourtOperatingHourService>();
-        services.AddScoped<CourtSportPricePeriodService>();
+        services.AddScoped<CourtUnitPricePeriodService>();
         services.AddScoped<CourtAvailabilityService>();
         services.AddScoped<CourtDiscoveryService>();
         services.AddScoped<SportService>();

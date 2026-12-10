@@ -26,9 +26,9 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
 
-        using var response = await TryBookAsync(client, court.TennisCourtSportId, start, end);
+        using var response = await TryBookAsync(client, court.TennisCourtUnitId, start, end);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         await AssertBookingCountAsync(court.Court.Id, 1);
@@ -41,34 +41,38 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
 
-        using var response = await TryBookAsync(client, court.TennisCourtSportId, start, end);
+        using var response = await TryBookAsync(client, court.TennisCourtUnitId, start, end);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    [Fact]
-    public async Task DifferentSportsOnTheSameCourt_StillConflict()
+    [Theory]
+    [InlineData(false)] // another court unit of the same sport (Tennis 2)
+    [InlineData(true)] // a court unit of another sport (Badminton 1)
+    public async Task OtherCourtUnitsOfTheSameVenue_CanBeBookedForTheSameTime(bool otherSport)
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
 
-        using var response = await TryBookAsync(client, court.BadmintonCourtSportId, "10:30", "11:30");
+        using var response = await TryBookAsync(
+            client, otherSport ? court.BadmintonCourtUnitId : court.SecondTennisCourtUnitId, "10:00", "11:00");
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await AssertBookingCountAsync(court.Court.Id, 2);
     }
 
     [Fact]
-    public async Task DifferentCourts_CanBeBookedForTheSameTime()
+    public async Task DifferentVenues_CanBeBookedForTheSameTime()
     {
         using var client = factory.CreateClient();
         var first = await ArrangeCourtAsync(factory, client);
         var second = await ArrangeCourtAsync(factory, client);
-        await BookAsync(client, first.TennisCourtSportId, "10:00", "11:00");
+        await BookAsync(client, first.TennisCourtUnitId, "10:00", "11:00");
 
-        using var response = await TryBookAsync(client, second.TennisCourtSportId, "10:00", "11:00");
+        using var response = await TryBookAsync(client, second.TennisCourtUnitId, "10:00", "11:00");
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -78,7 +82,7 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        var (booking, token) = await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        var (booking, token) = await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
         using (var pay = await ActionAsync(client, token, booking.Id, "pay"))
         {
             Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
@@ -87,7 +91,7 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
         // Still blocking long after the hold would have expired.
         await factory.SetBookingTimesAsync(booking.Id, createdAtUtc: DateTime.UtcNow.AddHours(-2));
 
-        using var response = await TryBookAsync(client, court.BadmintonCourtSportId, "10:30", "11:30");
+        using var response = await TryBookAsync(client, court.TennisCourtUnitId, "10:30", "11:30");
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
@@ -96,12 +100,12 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        var (booking, token) = await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        var (booking, token) = await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
         using (await ActionAsync(client, token, booking.Id, "cancel"))
         {
         }
 
-        using var response = await TryBookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        using var response = await TryBookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -113,7 +117,7 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        var (booking, token) = await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        var (booking, token) = await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
         using (await ActionAsync(client, token, booking.Id, "pay"))
         {
         }
@@ -127,7 +131,7 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
 
         await factory.SetBookingTimesAsync(booking.Id, startsAtUtc: booking.StartsAtUtc, endsAtUtc: booking.EndsAtUtc);
 
-        using var response = await TryBookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        using var response = await TryBookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
@@ -136,18 +140,18 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        var (booking, _) = await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        var (booking, _) = await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
 
         // 14 minutes into the hold: still blocking.
         await factory.SetBookingTimesAsync(booking.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-14));
-        using (var blocked = await TryBookAsync(client, court.TennisCourtSportId, "10:00", "11:00"))
+        using (var blocked = await TryBookAsync(client, court.TennisCourtUnitId, "10:00", "11:00"))
         {
             Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
         }
 
         // Past 15 minutes: the hold is cancelled and the slot is free again.
         await factory.SetBookingTimesAsync(booking.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-16));
-        using var response = await TryBookAsync(client, court.BadmintonCourtSportId, "10:00", "11:00");
+        using var response = await TryBookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         await factory.WithDbAsync(async db =>
@@ -164,7 +168,7 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
-        var (booking, token) = await BookAsync(client, court.TennisCourtSportId, "10:00", "11:00");
+        var (booking, token) = await BookAsync(client, court.TennisCourtUnitId, "10:00", "11:00");
         await factory.SetBookingTimesAsync(booking.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-20));
 
         using var get = await GetAsync(client, token, PathOf(booking.Id));
@@ -185,8 +189,8 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
         using var client = factory.CreateClient();
         var first = await ArrangeCourtAsync(factory, client);
         var second = await ArrangeCourtAsync(factory, client);
-        var (otherCourtHold, _) = await BookAsync(client, second.TennisCourtSportId, "10:00", "11:00");
-        var (confirmed, token) = await BookAsync(client, first.TennisCourtSportId, "12:00", "13:00");
+        var (otherCourtHold, _) = await BookAsync(client, second.TennisCourtUnitId, "10:00", "11:00");
+        var (confirmed, token) = await BookAsync(client, first.TennisCourtUnitId, "12:00", "13:00");
         using (await ActionAsync(client, token, confirmed.Id, "pay"))
         {
         }
@@ -194,7 +198,7 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
         await factory.SetBookingTimesAsync(otherCourtHold.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-30));
         await factory.SetBookingTimesAsync(confirmed.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-30));
 
-        await BookAsync(client, first.TennisCourtSportId, "10:00", "11:00");
+        await BookAsync(client, first.TennisCourtUnitId, "10:00", "11:00");
 
         await factory.WithDbAsync(async db =>
         {
@@ -203,18 +207,18 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
         });
     }
 
-    private async Task<(BookingDto Booking, string Token)> BookAsync(HttpClient client, Guid courtSportId, string start, string end)
+    private async Task<(BookingDto Booking, string Token)> BookAsync(HttpClient client, Guid courtUnitId, string start, string end)
     {
         var user = await AuthApi.RegisterAndLoginAsync(client);
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(courtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+            Body(courtUnitId, VietnamTime(Day, start), VietnamTime(Day, end)));
         return (booking, user.AccessToken);
     }
 
-    private static async Task<HttpResponseMessage> TryBookAsync(HttpClient client, Guid courtSportId, string start, string end)
+    private static async Task<HttpResponseMessage> TryBookAsync(HttpClient client, Guid courtUnitId, string start, string end)
     {
         var user = await AuthApi.RegisterAndLoginAsync(client);
-        return await CreateAsync(client, user.AccessToken, Body(courtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+        return await CreateAsync(client, user.AccessToken, Body(courtUnitId, VietnamTime(Day, start), VietnamTime(Day, end)));
     }
 
     private Task AssertBookingCountAsync(Guid courtId, int expected) => factory.WithDbAsync(async db =>

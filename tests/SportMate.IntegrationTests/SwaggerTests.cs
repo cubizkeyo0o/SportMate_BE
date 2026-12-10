@@ -28,10 +28,10 @@ public sealed class SwaggerTests(SportMateApiFactory factory) : IClassFixture<Sp
         Assert.True(RequiresBearer(paths, "/api/v1/courts", "post"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{id}", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{id}", "put"));
-        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/sports", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/sports", "post"));
-        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/sports/{sportId}", "put"));
-        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/sports/{sportId}", "delete"));
+        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units", "get"));
+        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units", "post"));
+        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units/{courtUnitId}", "put"));
+        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units/{courtUnitId}", "delete"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/operating-hours", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/operating-hours", "post"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/operating-hours/{id}", "put"));
@@ -46,7 +46,10 @@ public sealed class SwaggerTests(SportMateApiFactory factory) : IClassFixture<Sp
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/bookings", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/sports", "get"));
+        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/units", "get"));
+        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/availability", "get"));
+        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units/{courtUnitId}/price-periods", "get"));
+        Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units/{courtUnitId}/price-periods/{id}", "put"));
         Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/operating-hours", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/sports", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/users/me/sports", "get"));

@@ -7,14 +7,14 @@ namespace SportMate.UnitTests.Domain;
 public sealed class BookingSlotsTests
 {
     private static readonly DateTime Now = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
-    private static readonly Guid CourtSportId = Guid.NewGuid();
+    private static readonly Guid CourtUnitId = Guid.NewGuid();
 
     private static TimeOnly T(string value) => TimeOnly.Parse(value, CultureInfo.InvariantCulture);
 
     private static decimal D(string value) => decimal.Parse(value, CultureInfo.InvariantCulture);
 
-    private static CourtSportPricePeriod Period(string startsAt, string endsAt, string price) =>
-        new(CourtSportId, DayOfWeek.Monday, T(startsAt), T(endsAt), D(price), Now);
+    private static CourtUnitPricePeriod Period(string startsAt, string endsAt, string price) =>
+        new(CourtUnitId, DayOfWeek.Monday, T(startsAt), T(endsAt), D(price), Now);
 
     [Theory]
     [InlineData("06:00", true)]

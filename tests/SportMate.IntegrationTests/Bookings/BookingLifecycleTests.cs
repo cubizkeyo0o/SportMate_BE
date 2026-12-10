@@ -415,9 +415,9 @@ public sealed class BookingLifecycleTests(SportMateApiFactory factory) : IClassF
         var court = await ArrangeCourtAsync(factory, client);
         var alice = await AuthApi.RegisterAndLoginAsync(client);
         var bob = await AuthApi.RegisterAndLoginAsync(client);
-        var late = await CreateBookingAsync(client, alice.AccessToken, Body(court.TennisCourtSportId, VietnamTime(Day, "16:00"), VietnamTime(Day, "17:00")));
-        var early = await CreateBookingAsync(client, alice.AccessToken, Body(court.TennisCourtSportId, VietnamTime(Day, "08:00"), VietnamTime(Day, "09:00")));
-        await CreateBookingAsync(client, bob.AccessToken, Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+        var late = await CreateBookingAsync(client, alice.AccessToken, Body(court.TennisCourtUnitId, VietnamTime(Day, "16:00"), VietnamTime(Day, "17:00")));
+        var early = await CreateBookingAsync(client, alice.AccessToken, Body(court.TennisCourtUnitId, VietnamTime(Day, "08:00"), VietnamTime(Day, "09:00")));
+        await CreateBookingAsync(client, bob.AccessToken, Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
 
         using var response = await GetAsync(client, alice.AccessToken, $"{BasePath}/me");
 
@@ -435,7 +435,7 @@ public sealed class BookingLifecycleTests(SportMateApiFactory factory) : IClassF
         var (court, _, booking) = await ArrangeBookingAsync(client);
         var otherCourt = await ArrangeCourtAsync(factory, client);
         var otherUser = await AuthApi.RegisterAndLoginAsync(client);
-        await CreateBookingAsync(client, otherUser.AccessToken, Body(otherCourt.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+        await CreateBookingAsync(client, otherUser.AccessToken, Body(otherCourt.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
         var path = $"/api/v1/courts/{court.Court.Id}/bookings";
 
         using var byOwner = await GetAsync(client, court.Owner.AccessToken, path);
@@ -458,7 +458,7 @@ public sealed class BookingLifecycleTests(SportMateApiFactory factory) : IClassF
         var court = await ArrangeCourtAsync(factory, client);
         var user = await AuthApi.RegisterAndLoginAsync(client);
         var booking = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(Day, "10:00"), VietnamTime(Day, "11:00")));
         return (court, user, booking);
     }
 

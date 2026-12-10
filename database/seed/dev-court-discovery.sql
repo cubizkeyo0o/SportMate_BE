@@ -67,20 +67,20 @@ ON DUPLICATE KEY UPDATE
     updated_at_utc = @now;
 
 -- -----------------------------------------------------------------------------------------------------
--- Court sports. Sports are the ones seeded by the migrations, looked up by slug (never by id); a
--- missing or inactive sport resolves to NULL and fails the insert. Prices are VND per hour.
--- The unique (court_id, sport_id) index makes a rerun update the existing row instead of adding one.
--- The Community Court (…003) intentionally has none.
+-- Court units, one per sport, named after the sport. Sports are the ones seeded by the migrations, looked
+-- up by slug (never by id); a missing or inactive sport resolves to NULL and fails the insert. Prices are
+-- VND per hour. The unique (court_id, name) index makes a rerun update the existing row instead of adding
+-- one. The Community Court (…003) intentionally has none.
 -- -----------------------------------------------------------------------------------------------------
-INSERT INTO court_sports (id, court_id, sport_id, price_per_hour, currency, is_active, created_at_utc, updated_at_utc)
+INSERT INTO court_units (id, court_id, name, sport_id, price_per_hour, currency, is_active, created_at_utc, updated_at_utc)
 VALUES
-    ('5eed0000-0000-4000-8001-000000000001', '5eed0000-0000-4000-8000-000000000001', (SELECT id FROM sports WHERE slug = 'tennis' AND is_active = 1),       150000.00, 'VND', 1, @now, @now),
-    ('5eed0000-0000-4000-8001-000000000002', '5eed0000-0000-4000-8000-000000000001', (SELECT id FROM sports WHERE slug = 'pickleball' AND is_active = 1),   120000.00, 'VND', 1, @now, @now),
-    ('5eed0000-0000-4000-8001-000000000003', '5eed0000-0000-4000-8000-000000000002', (SELECT id FROM sports WHERE slug = 'badminton' AND is_active = 1),    100000.00, 'VND', 1, @now, @now),
-    ('5eed0000-0000-4000-8001-000000000004', '5eed0000-0000-4000-8000-000000000002', (SELECT id FROM sports WHERE slug = 'table-tennis' AND is_active = 1),  80000.00, 'VND', 1, @now, @now),
-    ('5eed0000-0000-4000-8001-000000000005', '5eed0000-0000-4000-8000-000000000002', (SELECT id FROM sports WHERE slug = 'basketball' AND is_active = 1),   180000.00, 'VND', 1, @now, @now),
-    ('5eed0000-0000-4000-8001-000000000006', '5eed0000-0000-4000-8000-000000000004', (SELECT id FROM sports WHERE slug = 'badminton' AND is_active = 1),     90000.00, 'VND', 1, @now, @now),
-    ('5eed0000-0000-4000-8001-000000000007', '5eed0000-0000-4000-8000-000000000005', (SELECT id FROM sports WHERE slug = 'tennis' AND is_active = 1),       140000.00, 'VND', 1, @now, @now)
+    ('5eed0000-0000-4000-8001-000000000001', '5eed0000-0000-4000-8000-000000000001', 'Tennis', (SELECT id FROM sports WHERE slug = 'tennis' AND is_active = 1),       150000.00, 'VND', 1, @now, @now),
+    ('5eed0000-0000-4000-8001-000000000002', '5eed0000-0000-4000-8000-000000000001', 'Pickleball', (SELECT id FROM sports WHERE slug = 'pickleball' AND is_active = 1),   120000.00, 'VND', 1, @now, @now),
+    ('5eed0000-0000-4000-8001-000000000003', '5eed0000-0000-4000-8000-000000000002', 'Badminton', (SELECT id FROM sports WHERE slug = 'badminton' AND is_active = 1),    100000.00, 'VND', 1, @now, @now),
+    ('5eed0000-0000-4000-8001-000000000004', '5eed0000-0000-4000-8000-000000000002', 'Table Tennis', (SELECT id FROM sports WHERE slug = 'table-tennis' AND is_active = 1),  80000.00, 'VND', 1, @now, @now),
+    ('5eed0000-0000-4000-8001-000000000005', '5eed0000-0000-4000-8000-000000000002', 'Basketball', (SELECT id FROM sports WHERE slug = 'basketball' AND is_active = 1),   180000.00, 'VND', 1, @now, @now),
+    ('5eed0000-0000-4000-8001-000000000006', '5eed0000-0000-4000-8000-000000000004', 'Badminton', (SELECT id FROM sports WHERE slug = 'badminton' AND is_active = 1),     90000.00, 'VND', 1, @now, @now),
+    ('5eed0000-0000-4000-8001-000000000007', '5eed0000-0000-4000-8000-000000000005', 'Tennis', (SELECT id FROM sports WHERE slug = 'tennis' AND is_active = 1),       140000.00, 'VND', 1, @now, @now)
 ON DUPLICATE KEY UPDATE
     price_per_hour = VALUES(price_per_hour),
     currency = VALUES(currency),
@@ -144,7 +144,7 @@ COMMIT;
 -- Summary of what the seed courts now contain.
 SELECT c.name,
        CASE c.status WHEN 1 THEN 'Active' ELSE 'Inactive' END AS status,
-       (SELECT COUNT(*) FROM court_sports cs WHERE cs.court_id = c.id) AS sports,
+       (SELECT COUNT(*) FROM court_units cu WHERE cu.court_id = c.id) AS court_units,
        (SELECT COUNT(*) FROM court_operating_hours h WHERE h.court_id = c.id) AS periods
 FROM courts c
 WHERE c.id LIKE '5eed0000-0000-4000-8000-%'

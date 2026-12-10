@@ -17,7 +17,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
     private static readonly Guid Pickleball = SportSeed.Sports.Single(s => s.Slug == "pickleball").Id;
 
     private static readonly string[] CourtFields =
-        ["id", "name", "description", "address", "city", "latitude", "longitude", "time_zone_id", "status"];
+        ["id", "name", "description", "address", "city", "latitude", "longitude", "time_zone_id", "status", "sports"];
 
     private static string PathOf(Guid courtId) => $"{ListPath}/{courtId}";
 
@@ -29,7 +29,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         using var client = factory.CreateClient();
         var court = await BookingApi.ArrangeCourtAsync(factory, client);
 
-        foreach (var path in new[] { ListPath, PathOf(court.Court.Id), $"{PathOf(court.Court.Id)}/sports", $"{PathOf(court.Court.Id)}/operating-hours" })
+        foreach (var path in new[] { ListPath, PathOf(court.Court.Id), $"{PathOf(court.Court.Id)}/units", $"{PathOf(court.Court.Id)}/operating-hours" })
         {
             using var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -48,10 +48,10 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
 
         using var list = await GetAsync(client, caller.AccessToken, ListPath);
         using var detail = await GetAsync(client, caller.AccessToken, PathOf(court.Court.Id));
-        using var sports = await GetAsync(client, caller.AccessToken, $"{PathOf(court.Court.Id)}/sports");
+        using var units = await GetAsync(client, caller.AccessToken, $"{PathOf(court.Court.Id)}/units");
         using var hours = await GetAsync(client, caller.AccessToken, $"{PathOf(court.Court.Id)}/operating-hours");
 
-        Assert.All([list, detail, sports, hours], r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.All([list, detail, units, hours], r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         Assert.Contains((await list.Content.ReadFromJsonAsync<List<CourtDto>>(AuthApi.Json))!, c => c.Id == court.Court.Id);
     }
 
@@ -75,7 +75,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task List_IncludesActiveCourtWithoutSportsOrHours()
+    public async Task List_IncludesActiveCourtWithoutCourtUnitsOrHours()
     {
         using var client = factory.CreateClient();
         var admin = await CourtApi.LoginWithRoleAsync(factory, client, UserRole.Admin);
@@ -84,11 +84,12 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var list = await GetAsync(client, user.AccessToken, ListPath);
-        using var sports = await GetAsync(client, user.AccessToken, $"{PathOf(bare.Id)}/sports");
+        using var units = await GetAsync(client, user.AccessToken, $"{PathOf(bare.Id)}/units");
         using var hours = await GetAsync(client, user.AccessToken, $"{PathOf(bare.Id)}/operating-hours");
 
-        Assert.Contains((await list.Content.ReadFromJsonAsync<List<CourtDto>>(AuthApi.Json))!, c => c.Id == bare.Id);
-        Assert.Equal("[]", (await sports.Content.ReadAsStringAsync()).Trim());
+        var listed = (await list.Content.ReadFromJsonAsync<List<CourtDto>>(AuthApi.Json))!.Single(c => c.Id == bare.Id);
+        Assert.Empty(listed.Sports);
+        Assert.Equal("[]", (await units.Content.ReadAsStringAsync()).Trim());
         Assert.Equal("[]", (await hours.Content.ReadAsStringAsync()).Trim());
     }
 
@@ -149,8 +150,12 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         var dto = JsonSerializer.Deserialize<CourtDto>(body, AuthApi.Json)!;
         Assert.Equal(
             new CourtDto(court.Court.Id, "Tennis Court 01", "Outdoor hard court", "1 Tran Phu, Ba Dinh", "Ha Noi",
-                21.028511m, 105.804817m, BookingApi.VietnamZone, "active"),
+                21.028511m, 105.804817m, BookingApi.VietnamZone, "active", dto.Sports),
             dto);
+        // Two tennis court units and one badminton court unit: each sport once, by name.
+        Assert.Equal(
+            [new SportDto(BookingApi.Badminton, "Badminton", "badminton"), new SportDto(BookingApi.Tennis, "Tennis", "tennis")],
+            dto.Sports);
     }
 
     [Fact]
@@ -163,7 +168,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
 
         foreach (var courtId in new[] { inactive.Court.Id, Guid.NewGuid() })
         {
-            foreach (var path in new[] { PathOf(courtId), $"{PathOf(courtId)}/sports", $"{PathOf(courtId)}/operating-hours" })
+            foreach (var path in new[] { PathOf(courtId), $"{PathOf(courtId)}/units", $"{PathOf(courtId)}/operating-hours" })
             {
                 using var response = await GetAsync(client, user.AccessToken, path);
                 Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -199,97 +204,109 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         Assert.Equal(await TitleAsync(forUnknown), await TitleAsync(forInactive));
     }
 
-    // ---- sports ----
+    // ---- court units ----
 
     [Fact]
-    public async Task Sports_ReturnOnlyActiveLinksOfActiveSports_OrderedBySportName()
+    public async Task Units_ReturnOnlyActiveUnitsOfActiveSports_OrderedByName()
     {
         using var client = factory.CreateClient();
-        var court = await BookingApi.ArrangeCourtAsync(factory, client); // Tennis 100,000 and Badminton 80,000
+        var court = await BookingApi.ArrangeCourtAsync(factory, client); // Tennis 1, Tennis 2, Badminton 1
         var inactiveSport = await factory.AddSportAsync(name: $"Aaa Inactive {Guid.NewGuid():N}"[..30]);
-        var inactiveLink = new CourtSport(court.Court.Id, Pickleball, 50_000m, "VND", DateTime.UtcNow);
-        inactiveLink.SetActive(false, DateTime.UtcNow);
+        var inactiveUnit = new CourtUnit(court.Court.Id, "Aaa Closed", Pickleball, 50_000m, "VND", DateTime.UtcNow);
+        inactiveUnit.SetActive(false, DateTime.UtcNow);
         await factory.WithDbAsync(async db =>
         {
-            db.CourtSports.Add(new CourtSport(court.Court.Id, inactiveSport.Id, 10_000m, "VND", DateTime.UtcNow));
-            db.CourtSports.Add(inactiveLink);
+            db.CourtUnits.Add(new CourtUnit(court.Court.Id, "Aaa Inactive Sport", inactiveSport.Id, 10_000m, "VND", DateTime.UtcNow));
+            db.CourtUnits.Add(inactiveUnit);
             await db.SaveChangesAsync();
         });
         await factory.SetSportActiveAsync(inactiveSport.Id, false);
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
-        using var response = await GetAsync(client, user.AccessToken, $"{PathOf(court.Court.Id)}/sports");
+        using var response = await GetAsync(client, user.AccessToken, $"{PathOf(court.Court.Id)}/units");
 
-        var sports = (await response.Content.ReadFromJsonAsync<List<CourtSportDto>>(AuthApi.Json))!;
+        var units = (await response.Content.ReadFromJsonAsync<List<CourtUnitDto>>(AuthApi.Json))!;
+        var tennis = new SportDto(BookingApi.Tennis, "Tennis", "tennis");
         Assert.Equal(
             [
-                new CourtSportDto(court.BadmintonCourtSportId, new SportDto(BookingApi.Badminton, "Badminton", "badminton"), 80_000m, "VND", true),
-                new CourtSportDto(court.TennisCourtSportId, new SportDto(BookingApi.Tennis, "Tennis", "tennis"), 100_000m, "VND", true)
+                (court.BadmintonCourtUnitId, "Badminton 1", new SportDto(BookingApi.Badminton, "Badminton", "badminton"), 80_000m),
+                (court.TennisCourtUnitId, "Tennis 1", tennis, 100_000m),
+                (court.SecondTennisCourtUnitId, "Tennis 2", tennis, 100_000m)
             ],
-            sports);
+            units.Select(u => (u.Id, u.Name, u.Sport, u.PricePerHour)));
     }
 
     [Fact]
-    public async Task Sports_ExposeOnlyUserFacingFields_WithPriceAndUppercaseCurrency()
+    public async Task Units_ExposeOnlyUserFacingFields_WithPriceAndUppercaseCurrency()
     {
         using var client = factory.CreateClient();
         var court = await BookingApi.ArrangeCourtAsync(factory, client);
-        using (await client.SendAsync(AuthApi.Authorized(HttpMethod.Put, $"/api/v1/courts/{court.Court.Id}/sports/{BookingApi.Tennis}",
-                   court.Admin.AccessToken, new { price_per_hour = 125_000.50m, currency = "usd", is_active = true })))
+        using (var put = await client.SendAsync(AuthApi.Authorized(HttpMethod.Put,
+                   $"/api/v1/courts/{court.Court.Id}/units/{court.TennisCourtUnitId}", court.Admin.AccessToken,
+                   new { name = "Tennis 1", price_per_hour = 125_000.50m, currency = "usd", is_active = true })))
         {
+            Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         }
 
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
-        using var response = await GetAsync(client, user.AccessToken, $"{PathOf(court.Court.Id)}/sports");
+        using var response = await GetAsync(client, user.AccessToken, $"{PathOf(court.Court.Id)}/units");
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var items = json.RootElement.EnumerateArray().ToList();
         Assert.All(items, item =>
         {
-            AssertExactFields(item, ["court_sport_id", "sport", "price_per_hour", "currency", "is_active", "price_periods"]);
+            AssertExactFields(item, ["id", "name", "sport", "price_per_hour", "currency", "price_periods"]);
             AssertExactFields(item.GetProperty("sport"), ["id", "name", "slug"]);
         });
-        var tennis = items.Single(i => i.GetProperty("sport").GetProperty("slug").GetString() == "tennis");
+        var tennis = items.Single(i => i.GetProperty("id").GetGuid() == court.TennisCourtUnitId);
         Assert.Equal(JsonValueKind.Number, tennis.GetProperty("price_per_hour").ValueKind);
         Assert.Equal(125_000.50m, tennis.GetProperty("price_per_hour").GetDecimal());
         Assert.Equal("USD", tennis.GetProperty("currency").GetString());
-        Assert.True(tennis.GetProperty("is_active").GetBoolean());
     }
 
     [Fact]
-    public async Task Sports_CourtSportId_IsTheRealLinkId_AndCanBeUsedToBook()
+    public async Task Units_IdIsTheRealCourtUnitId_AndCanBeUsedToBook()
     {
         using var client = factory.CreateClient();
         var court = await BookingApi.ArrangeCourtAsync(factory, client);
         var otherCourt = await BookingApi.ArrangeCourtAsync(factory, client);
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
-        using var response = await GetAsync(client, user.AccessToken, $"{PathOf(court.Court.Id)}/sports");
+        using var response = await GetAsync(client, user.AccessToken, $"{PathOf(court.Court.Id)}/units");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var ids = json.RootElement.EnumerateArray()
-            .ToDictionary(i => i.GetProperty("sport").GetProperty("slug").GetString()!, i => i.GetProperty("court_sport_id").GetGuid());
-        Assert.Equal(court.TennisCourtSportId, ids["tennis"]);
-        Assert.Equal(court.BadmintonCourtSportId, ids["badminton"]);
-        Assert.DoesNotContain(otherCourt.TennisCourtSportId, ids.Values); // the other court's links are not mixed in
-        await factory.WithDbAsync(async db =>
-        {
-            foreach (var id in ids.Values)
-            {
-                var link = await db.CourtSports.FindAsync(id);
-                Assert.NotNull(link);
-                Assert.Equal(court.Court.Id, link.CourtId);
-            }
-        });
+        var ids = (await response.Content.ReadFromJsonAsync<List<CourtUnitDto>>(AuthApi.Json))!.ToDictionary(u => u.Name, u => u.Id);
+        Assert.Equal(court.TennisCourtUnitId, ids["Tennis 1"]);
+        Assert.Equal(court.BadmintonCourtUnitId, ids["Badminton 1"]);
+        Assert.DoesNotContain(otherCourt.TennisCourtUnitId, ids.Values); // the other venue's court units are not mixed in
 
-        // The id is exactly what POST /api/v1/bookings expects in court_sport_id.
+        // The id is exactly what POST /api/v1/bookings expects in court_unit_id.
         var day = BookingApi.LocalDate();
         var booking = await BookingApi.CreateBookingAsync(client, user.AccessToken,
-            BookingApi.Body(ids["tennis"], BookingApi.VietnamTime(day, "10:00"), BookingApi.VietnamTime(day, "11:00")));
-        Assert.Equal(ids["tennis"], booking.CourtSportId);
+            BookingApi.Body(ids["Tennis 1"], BookingApi.VietnamTime(day, "10:00"), BookingApi.VietnamTime(day, "11:00")));
+        Assert.Equal(ids["Tennis 1"], booking.CourtUnitId);
+        Assert.Equal("Tennis 1", booking.CourtUnitName);
         Assert.Equal(court.Court.Id, booking.CourtId);
+    }
+
+    [Fact]
+    public async Task ListSports_AreTheSportsOfBookableCourtUnits()
+    {
+        using var client = factory.CreateClient();
+        var court = await BookingApi.ArrangeCourtAsync(factory, client);
+        using (var delete = await client.SendAsync(AuthApi.Authorized(HttpMethod.Delete,
+                   $"/api/v1/courts/{court.Court.Id}/units/{court.BadmintonCourtUnitId}", court.Owner.AccessToken)))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+        }
+
+        var user = await AuthApi.RegisterAndLoginAsync(client);
+
+        using var response = await GetAsync(client, user.AccessToken, ListPath);
+
+        var listed = (await response.Content.ReadFromJsonAsync<List<CourtDto>>(AuthApi.Json))!.Single(c => c.Id == court.Court.Id);
+        Assert.Equal([new SportDto(BookingApi.Tennis, "Tennis", "tennis")], listed.Sports);
     }
 
     // ---- operating hours ----
@@ -344,7 +361,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         var otherOwner = await CourtApi.LoginWithRoleAsync(factory, client, UserRole.CourtOwner);
         var managementPaths = new[]
         {
-            $"/api/v1/courts/{court.Court.Id}", $"/api/v1/courts/{court.Court.Id}/sports", $"/api/v1/courts/{court.Court.Id}/operating-hours"
+            $"/api/v1/courts/{court.Court.Id}", $"/api/v1/courts/{court.Court.Id}/units", $"/api/v1/courts/{court.Court.Id}/operating-hours"
         };
 
         foreach (var path in managementPaths)
@@ -365,7 +382,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         AssertExactFields(courtJson.RootElement,
             ["id", "owner_id", "name", "description", "address", "city", "latitude", "longitude", "time_zone_id", "status", "created_at_utc", "updated_at_utc"]);
         AssertExactFields(sportsJson.RootElement[0],
-            ["sport", "price_per_hour", "currency", "is_active", "created_at_utc", "updated_at_utc"]);
+            ["id", "name", "sport", "price_per_hour", "currency", "is_active", "created_at_utc", "updated_at_utc"]);
         AssertExactFields(sportsJson.RootElement[0].GetProperty("sport"), ["id", "name", "slug", "is_active"]);
         AssertExactFields(hoursJson.RootElement[0],
             ["id", "day_of_week", "opens_at", "closes_at", "created_at_utc", "updated_at_utc"]);
@@ -379,8 +396,8 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         var user = await AuthApi.RegisterAndLoginAsync(client);
 
         using var put = await CourtApi.UpdateAsync(client, user.AccessToken, court.Court.Id, CourtApi.UpdateBodyFrom(court.Court, "inactive"));
-        using var addSport = await client.SendAsync(AuthApi.Authorized(HttpMethod.Post, $"/api/v1/courts/{court.Court.Id}/sports",
-            user.AccessToken, new { sport_id = Pickleball, price_per_hour = 1m, currency = "VND" }));
+        using var addSport = await client.SendAsync(AuthApi.Authorized(HttpMethod.Post, $"/api/v1/courts/{court.Court.Id}/units",
+            user.AccessToken, new { name = "Court 9", sport_id = Pickleball, price_per_hour = 1m, currency = "VND" }));
         using var postToDiscovery = await client.SendAsync(AuthApi.Authorized(HttpMethod.Post, ListPath, user.AccessToken, new { name = "x" }));
 
         Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
@@ -411,11 +428,11 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
 
     private sealed record CourtDto(
         Guid Id, string Name, string? Description, string Address, string City,
-        decimal Latitude, decimal Longitude, string TimeZoneId, string Status);
+        decimal Latitude, decimal Longitude, string TimeZoneId, string Status, List<SportDto> Sports);
 
     private sealed record SportDto(Guid Id, string Name, string Slug);
 
-    private sealed record CourtSportDto(Guid CourtSportId, SportDto Sport, decimal PricePerHour, string Currency, bool IsActive);
+    private sealed record CourtUnitDto(Guid Id, string Name, SportDto Sport, decimal PricePerHour, string Currency);
 
     private sealed record HourDto(int DayOfWeek, string OpensAt, string ClosesAt);
 }

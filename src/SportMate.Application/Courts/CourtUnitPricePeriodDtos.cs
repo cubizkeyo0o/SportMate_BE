@@ -5,7 +5,7 @@ namespace SportMate.Application.Courts;
 /// <param name="DayOfWeek">0 = Sunday ... 6 = Saturday.</param>
 /// <param name="StartsAt">Court-local time, "HH:mm", on the hour or half hour.</param>
 /// <param name="EndsAt">Court-local time, "HH:mm", on the hour or half hour; later than <paramref name="StartsAt"/>.</param>
-/// <param name="PricePerHour">Hourly price in the court-sport's currency for this range.</param>
+/// <param name="PricePerHour">Hourly price in the court unit's currency for this range.</param>
 public sealed record PricePeriodResponse(
     Guid Id,
     int DayOfWeek,
@@ -15,7 +15,7 @@ public sealed record PricePeriodResponse(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc)
 {
-    public static PricePeriodResponse From(CourtSportPricePeriod period) =>
+    public static PricePeriodResponse From(CourtUnitPricePeriod period) =>
         new(
             period.Id,
             (int)period.DayOfWeek,

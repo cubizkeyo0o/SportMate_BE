@@ -1,72 +1,73 @@
 using Microsoft.EntityFrameworkCore;
 using SportMate.Application.Common;
 using SportMate.Application.Sports;
+using SportMate.Domain.Entities;
 using SportMate.Domain.Enums;
 
 namespace SportMate.Application.Courts;
 
 /// <summary>
-/// Read-only court browsing for every authenticated user (docs/BUSINESS_RULES.md section 2.1). Only Active
-/// courts exist here: an inactive or unknown court is reported as not found. Management reads, which also see
-/// inactive data and management fields, stay in <see cref="CourtService"/>, <see cref="CourtSportService"/>
-/// and <see cref="CourtOperatingHourService"/>.
+/// Read-only browsing of venues and their court units for every authenticated user (docs/BUSINESS_RULES.md
+/// section 2.1). Only Active venues exist here: an inactive or unknown venue is reported as not found.
+/// Management reads, which also see inactive data and management fields, stay in <see cref="CourtService"/>,
+/// <see cref="CourtUnitService"/> and <see cref="CourtOperatingHourService"/>.
 /// </summary>
 public sealed class CourtDiscoveryService(IApplicationDbContext db)
 {
     /// <summary>
-    /// All Active courts, ordered by name. Without a sport filter a court is listed even if it has no sports or
-    /// hours yet; with <paramref name="sportId"/> only courts that currently offer that sport are listed (an
-    /// active court-sport link of an active sport).
+    /// All Active venues, ordered by name. Without a sport filter a venue is listed even if it has no court
+    /// units or hours yet; with <paramref name="sportId"/> only venues with a bookable court unit of that sport
+    /// (active court unit of an active sport) are listed.
     /// </summary>
     public async Task<IReadOnlyList<DiscoveredCourtResponse>> ListAsync(
         Guid? sportId,
-        CancellationToken cancellationToken) =>
-        await db.Courts
+        CancellationToken cancellationToken)
+    {
+        var courts = await db.Courts
             .AsNoTracking()
             .Where(c => c.Status == CourtStatus.Active)
             .Where(c => sportId == null
-                        || c.CourtSports.Any(cs => cs.SportId == sportId && cs.IsActive && cs.Sport.IsActive))
+                        || c.CourtUnits.Any(cu => cu.SportId == sportId && cu.IsActive && cu.Sport.IsActive))
             .OrderBy(c => c.Name)
             .ThenBy(c => c.Id)
-            .Select(c => new DiscoveredCourtResponse(
-                c.Id, c.Name, c.Description, c.Address, c.City, c.Latitude, c.Longitude, c.TimeZoneId, c.Status))
             .ToListAsync(cancellationToken);
 
-    public async Task<DiscoveredCourtResponse> GetAsync(Guid courtId, CancellationToken cancellationToken) =>
-        await db.Courts
-            .AsNoTracking()
-            .Where(c => c.Id == courtId && c.Status == CourtStatus.Active)
-            .Select(c => new DiscoveredCourtResponse(
-                c.Id, c.Name, c.Description, c.Address, c.City, c.Latitude, c.Longitude, c.TimeZoneId, c.Status))
-            .FirstOrDefaultAsync(cancellationToken)
-        ?? throw CourtNotFound();
+        var sports = await SportsOfAsync(db, courts.Select(c => c.Id).ToList(), cancellationToken);
+        return courts.Select(c => ToResponse(c, sports)).ToList();
+    }
+
+    public async Task<DiscoveredCourtResponse> GetAsync(Guid courtId, CancellationToken cancellationToken)
+    {
+        var court = await FindActiveAsync(db, courtId, cancellationToken);
+        return ToResponse(court, await SportsOfAsync(db, [court.Id], cancellationToken));
+    }
 
     /// <summary>
-    /// The sports the court offers now: active court-sport links whose sport is also active, by sport name.
+    /// The venue's bookable court units (active, of an active sport), by name.
     /// </summary>
-    public async Task<IReadOnlyList<DiscoveredCourtSportResponse>> ListSportsAsync(
+    public async Task<IReadOnlyList<DiscoveredCourtUnitResponse>> ListUnitsAsync(
         Guid courtId,
         CancellationToken cancellationToken)
     {
-        await EnsureActiveCourtAsync(courtId, cancellationToken);
+        await FindActiveAsync(db, courtId, cancellationToken);
 
-        var courtSports = await db.CourtSports
+        var courtUnits = await db.CourtUnits
             .AsNoTracking()
-            .Include(cs => cs.Sport)
-            .Include(cs => cs.PricePeriods)
-            .Where(cs => cs.CourtId == courtId && cs.IsActive && cs.Sport.IsActive)
+            .Include(cu => cu.Sport)
+            .Include(cu => cu.PricePeriods)
+            .Where(cu => cu.CourtId == courtId && cu.IsActive && cu.Sport.IsActive)
             .ToListAsync(cancellationToken);
 
-        return courtSports
-            .OrderBy(cs => cs.Sport.Name)
-            .ThenBy(cs => cs.SportId)
-            .Select(cs => new DiscoveredCourtSportResponse(
-                cs.Id,
-                new SportResponse(cs.Sport.Id, cs.Sport.Name, cs.Sport.Slug),
-                cs.PricePerHour,
-                cs.Currency,
-                cs.IsActive,
-                cs.PricePeriods
+        return courtUnits
+            .OrderBy(cu => cu.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(cu => cu.Id)
+            .Select(cu => new DiscoveredCourtUnitResponse(
+                cu.Id,
+                cu.Name,
+                new SportResponse(cu.Sport.Id, cu.Sport.Name, cu.Sport.Slug),
+                cu.PricePerHour,
+                cu.Currency,
+                cu.PricePeriods
                     .OrderBy(p => p.DayOfWeek)
                     .ThenBy(p => p.StartsAt)
                     .Select(p => new DiscoveredPricePeriodResponse(
@@ -79,13 +80,13 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
     }
 
     /// <summary>
-    /// The court's weekly periods in its local time, as configured, ordered by day then opening time.
+    /// The venue's weekly periods in its local time, as configured, ordered by day then opening time.
     /// </summary>
     public async Task<IReadOnlyList<DiscoveredOperatingHourResponse>> ListOperatingHoursAsync(
         Guid courtId,
         CancellationToken cancellationToken)
     {
-        await EnsureActiveCourtAsync(courtId, cancellationToken);
+        await FindActiveAsync(db, courtId, cancellationToken);
 
         var hours = await db.CourtOperatingHours
             .AsNoTracking()
@@ -103,14 +104,50 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
             .ToList();
     }
 
-    private async Task EnsureActiveCourtAsync(Guid courtId, CancellationToken cancellationToken)
-    {
-        if (!await db.Courts.AnyAsync(c => c.Id == courtId && c.Status == CourtStatus.Active, cancellationToken))
-        {
-            throw CourtNotFound();
-        }
-    }
+    /// <summary>
+    /// The Active venue, or 404 with the same message for inactive and unknown venues, so discovery does not
+    /// reveal that an inactive venue exists.
+    /// </summary>
+    internal static async Task<Court> FindActiveAsync(
+        IApplicationDbContext db,
+        Guid courtId,
+        CancellationToken cancellationToken) =>
+        await db.Courts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == courtId && c.Status == CourtStatus.Active, cancellationToken)
+        ?? throw new NotFoundException("Court not found.");
 
-    // Same message for inactive and unknown courts, so discovery does not reveal that an inactive court exists.
-    private static NotFoundException CourtNotFound() => new("Court not found.");
+    internal static DiscoveredCourtResponse ToResponse(Court court, ILookup<Guid, SportResponse> sports) =>
+        new(
+            court.Id,
+            court.Name,
+            court.Description,
+            court.Address,
+            court.City,
+            court.Latitude,
+            court.Longitude,
+            court.TimeZoneId,
+            court.Status,
+            sports[court.Id].ToList());
+
+    /// <summary>
+    /// Distinct sports of the bookable court units of each venue, by sport name.
+    /// </summary>
+    internal static async Task<ILookup<Guid, SportResponse>> SportsOfAsync(
+        IApplicationDbContext db,
+        IReadOnlyCollection<Guid> courtIds,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.CourtUnits
+            .AsNoTracking()
+            .Where(cu => courtIds.Contains(cu.CourtId) && cu.IsActive && cu.Sport.IsActive)
+            .Select(cu => new { cu.CourtId, cu.Sport.Id, cu.Sport.Name, cu.Sport.Slug })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .OrderBy(r => r.Name)
+            .ThenBy(r => r.Id)
+            .ToLookup(r => r.CourtId, r => new SportResponse(r.Id, r.Name, r.Slug));
+    }
 }

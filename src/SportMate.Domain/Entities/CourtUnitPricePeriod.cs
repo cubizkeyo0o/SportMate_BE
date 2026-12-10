@@ -3,21 +3,21 @@ using SportMate.Domain.Common;
 namespace SportMate.Domain.Entities;
 
 /// <summary>
-/// The hourly price of a court-sport for one recurring weekly time range, in the court's local time
-/// (<see cref="Court.TimeZoneId"/>). Hours of the week that no period covers use the court-sport's default
-/// <see cref="CourtSport.PricePerHour"/>. Periods of one court-sport on the same day must not overlap; they may
+/// The hourly price of a court unit for one recurring weekly time range, in the court's local time
+/// (<see cref="Court.TimeZoneId"/>). Hours of the week that no period covers use the court unit's default
+/// <see cref="CourtUnit.PricePerHour"/>. Periods of one court unit on the same day must not overlap; they may
 /// touch. Times are on the hour or half hour (<see cref="BookingSlots"/>), cannot close at 24:00 and cannot
-/// cross midnight. The currency is the court-sport's. This is configuration, not history, so periods may be
+/// cross midnight. The currency is the court unit's. This is configuration, not history, so periods may be
 /// deleted; bookings keep the price calculated when they were made.
 /// </summary>
-public sealed class CourtSportPricePeriod : Entity
+public sealed class CourtUnitPricePeriod : Entity
 {
-    private CourtSportPricePeriod()
+    private CourtUnitPricePeriod()
     {
     }
 
-    public CourtSportPricePeriod(
-        Guid courtSportId,
+    public CourtUnitPricePeriod(
+        Guid courtUnitId,
         DayOfWeek dayOfWeek,
         TimeOnly startsAt,
         TimeOnly endsAt,
@@ -25,7 +25,7 @@ public sealed class CourtSportPricePeriod : Entity
         DateTime utcNow)
     {
         EnsureValid(dayOfWeek, startsAt, endsAt);
-        CourtSportId = courtSportId;
+        CourtUnitId = courtUnitId;
         DayOfWeek = dayOfWeek;
         StartsAt = startsAt;
         EndsAt = endsAt;
@@ -34,9 +34,9 @@ public sealed class CourtSportPricePeriod : Entity
         UpdatedAtUtc = utcNow;
     }
 
-    public Guid CourtSportId { get; private set; }
+    public Guid CourtUnitId { get; private set; }
 
-    public CourtSport CourtSport { get; private set; } = null!;
+    public CourtUnit CourtUnit { get; private set; } = null!;
 
     public DayOfWeek DayOfWeek { get; private set; }
 
@@ -62,7 +62,7 @@ public sealed class CourtSportPricePeriod : Entity
     public bool Contains(TimeOnly from, TimeOnly to) => StartsAt <= from && to <= EndsAt;
 
     /// <summary>
-    /// Replaces the period. Callers must check it does not overlap the court-sport's other periods.
+    /// Replaces the period. Callers must check it does not overlap the court unit's other periods.
     /// Setting the current values is a no-op.
     /// </summary>
     public void Change(DayOfWeek dayOfWeek, TimeOnly startsAt, TimeOnly endsAt, decimal pricePerHour, DateTime utcNow)

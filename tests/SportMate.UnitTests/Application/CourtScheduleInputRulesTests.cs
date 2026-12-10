@@ -16,7 +16,7 @@ public sealed class CourtScheduleInputRulesTests
     {
         var errors = new ValidationErrors();
 
-        CourtSportInputRules.PricePerHour((decimal)value, errors);
+        CourtUnitInputRules.PricePerHour((decimal)value, errors);
 
         errors.ThrowIfAny();
     }
@@ -29,7 +29,7 @@ public sealed class CourtScheduleInputRulesTests
     [InlineData(100000000.0)]
     public void PricePerHour_RejectsMissingNegativeTooPreciseOrTooLargeValues(double? value)
     {
-        AssertInvalid(errors => CourtSportInputRules.PricePerHour((decimal?)value, errors), "price_per_hour");
+        AssertInvalid(errors => CourtUnitInputRules.PricePerHour((decimal?)value, errors), "price_per_hour");
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class CourtScheduleInputRulesTests
     {
         var errors = new ValidationErrors();
 
-        Assert.Equal("VND", CourtSportInputRules.Currency(" vnd ", errors));
+        Assert.Equal("VND", CourtUnitInputRules.Currency(" vnd ", errors));
         errors.ThrowIfAny();
     }
 
@@ -50,13 +50,13 @@ public sealed class CourtScheduleInputRulesTests
     [InlineData("đồng")]
     public void Currency_RejectsAnythingButThreeLetters(string? value)
     {
-        AssertInvalid(errors => CourtSportInputRules.Currency(value, errors), "currency");
+        AssertInvalid(errors => CourtUnitInputRules.Currency(value, errors), "currency");
     }
 
     [Fact]
     public void IsActive_IsRequired()
     {
-        AssertInvalid(errors => CourtSportInputRules.IsActive(null, errors), "is_active");
+        AssertInvalid(errors => CourtUnitInputRules.IsActive(null, errors), "is_active");
     }
 
     // ---- operating hours ----

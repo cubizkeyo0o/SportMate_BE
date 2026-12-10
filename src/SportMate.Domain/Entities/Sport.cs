@@ -38,7 +38,7 @@ public sealed partial class Sport : Entity
     public DateTime UpdatedAtUtc { get; private set; }
 
     /// <summary>
-    /// Deactivating keeps every existing reference (profiles, court sports, bookings, play requests).
+    /// Deactivating keeps every existing reference (profiles, court units, bookings, play requests).
     /// </summary>
     public void SetActive(bool isActive, DateTime utcNow)
     {

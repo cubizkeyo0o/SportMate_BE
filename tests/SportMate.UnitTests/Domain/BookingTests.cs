@@ -11,8 +11,8 @@ public sealed class BookingTests
 
     private static Booking CreateBooking(DateTime start, DateTime end)
     {
-        var courtSport = new CourtSport(Guid.NewGuid(), Guid.NewGuid(), 100_000m, "vnd", Now);
-        return new Booking(Guid.NewGuid(), courtSport, start, end, 100_000m, Now);
+        var courtUnit = new CourtUnit(Guid.NewGuid(), "Court 1", Guid.NewGuid(), 100_000m, "vnd", Now);
+        return new Booking(Guid.NewGuid(), courtUnit, start, end, 100_000m, Now);
     }
 
     [Theory]
@@ -31,14 +31,14 @@ public sealed class BookingTests
     }
 
     [Fact]
-    public void Constructor_TakesCourtAndCurrencyFromCourtSport()
+    public void Constructor_TakesCourtAndCurrencyFromCourtUnit()
     {
-        var courtSport = new CourtSport(Guid.NewGuid(), Guid.NewGuid(), 50m, "usd", Now);
+        var courtUnit = new CourtUnit(Guid.NewGuid(), "Court 1", Guid.NewGuid(), 50m, "usd", Now);
 
-        var booking = new Booking(Guid.NewGuid(), courtSport, TenAm, TenAm.AddHours(1), 50m, Now);
+        var booking = new Booking(Guid.NewGuid(), courtUnit, TenAm, TenAm.AddHours(1), 50m, Now);
 
-        Assert.Equal(courtSport.CourtId, booking.CourtId);
-        Assert.Equal(courtSport.Id, booking.CourtSportId);
+        Assert.Equal(courtUnit.CourtId, booking.CourtId);
+        Assert.Equal(courtUnit.Id, booking.CourtUnitId);
         Assert.Equal("USD", booking.Currency);
         Assert.Equal(BookingStatus.Pending, booking.Status);
     }

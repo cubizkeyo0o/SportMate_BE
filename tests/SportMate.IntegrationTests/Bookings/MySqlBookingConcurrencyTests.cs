@@ -18,9 +18,35 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
 {
     private const int ParallelRequests = 8;
 
-    // All of these contain 10:30-10:45, so every pair overlaps.
+    // Whole 30-minute slots that all contain 10:00-10:30, so every pair overlaps.
     private static readonly (string Start, string End)[] OverlappingSlots =
-        [("10:00", "11:00"), ("10:15", "11:15"), ("10:30", "11:30"), ("09:45", "10:45")];
+        [("10:00", "11:00"), ("09:30", "10:30"), ("10:00", "10:30"), ("09:00", "11:00")];
+
+    [MySqlFact]
+    public async Task ConcurrentRequestsOnTwoCourtUnits_ExactlyOnePerCourtUnitSucceeds()
+    {
+        using var client = factory.CreateClient();
+        var court = await ArrangeCourtAsync(factory, client);
+        var tokens = await LoginUsersAsync(client, ParallelRequests);
+        var day = LocalDate(daysAhead: 20);
+        using var start = new SemaphoreSlim(0);
+        var requests = tokens.Select((token, i) => Task.Run(async () =>
+        {
+            await start.WaitAsync();
+            var (slotStart, slotEnd) = OverlappingSlots[i % OverlappingSlots.Length];
+            // Alternate court units of the venue: they are booked independently.
+            var courtUnit = i % 2 == 0 ? court.TennisCourtUnitId : court.SecondTennisCourtUnitId;
+            using var response = await CreateAsync(client, token, Body(courtUnit, VietnamTime(day, slotStart), VietnamTime(day, slotEnd)));
+            return (courtUnit, response.StatusCode);
+        })).ToList();
+
+        start.Release(ParallelRequests);
+        var results = await Task.WhenAll(requests);
+
+        Assert.Equal(1, results.Count(r => r.courtUnit == court.TennisCourtUnitId && r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(1, results.Count(r => r.courtUnit == court.SecondTennisCourtUnitId && r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(ParallelRequests - 2, results.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+    }
 
     [MySqlFact]
     public async Task ConcurrentOverlappingRequests_ExactlyOneSucceeds_OthersGet409()
@@ -38,9 +64,8 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
             {
                 await start.WaitAsync();
                 var (slotStart, slotEnd) = OverlappingSlots[i % OverlappingSlots.Length];
-                // Alternate sports: the physical court is the conflict unit.
-                var courtSport = i % 2 == 0 ? court.TennisCourtSportId : court.BadmintonCourtSportId;
-                using var response = await CreateAsync(client, token, Body(courtSport, VietnamTime(day, slotStart), VietnamTime(day, slotEnd)));
+                using var response = await CreateAsync(
+                    client, token, Body(court.TennisCourtUnitId, VietnamTime(day, slotStart), VietnamTime(day, slotEnd)));
                 return response.StatusCode;
             })).ToList();
 
@@ -75,7 +100,7 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
         var statuses = await Task.WhenAll(courts.Select((court, i) => Task.Run(async () =>
         {
             using var response = await CreateAsync(client, tokens[i],
-                Body(court.TennisCourtSportId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
+                Body(court.TennisCourtUnitId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
             return response.StatusCode;
         })));
 
@@ -101,7 +126,7 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
         }
 
         var pending = CreateAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
 
         var finishedFirst = await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(2)));
         Assert.NotSame(pending, finishedFirst); // blocked on the lock
@@ -119,11 +144,11 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
         var tokens = await LoginUsersAsync(client, 2);
         var day = LocalDate(daysAhead: 30);
         var first = await CreateBookingAsync(client, tokens[0],
-            Body(court.TennisCourtSportId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
         await factory.SetBookingTimesAsync(first.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-16));
 
         var second = await CreateBookingAsync(client, tokens[1],
-            Body(court.BadmintonCourtSportId, VietnamTime(day, "10:30"), VietnamTime(day, "11:30")));
+            Body(court.BadmintonCourtUnitId, VietnamTime(day, "10:30"), VietnamTime(day, "11:30")));
 
         using var pay = await ActionAsync(client, tokens[1], second.Id, "pay");
         Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
@@ -152,7 +177,7 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
         {
             var day = LocalDate(daysAhead: 40 + i);
             var booking = await CreateBookingAsync(client, user.AccessToken,
-                Body(court.TennisCourtSportId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
+                Body(court.TennisCourtUnitId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
 
             // Make the hold run out a few milliseconds from now (spread across iterations).
             var createdAt = DateTime.UtcNow - hold + TimeSpan.FromMilliseconds(i * 10);
@@ -222,7 +247,7 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
         {
             var day = LocalDate(daysAhead: 70 + i);
             var booking = await CreateBookingAsync(client, user.AccessToken,
-                Body(court.TennisCourtSportId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
+                Body(court.TennisCourtUnitId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
 
             using var go = new SemaphoreSlim(0);
             var pay = Task.Run(async () =>
@@ -261,9 +286,9 @@ public sealed class MySqlBookingConcurrencyTests(MySqlApiFactory factory, ITestO
         var user = await AuthApi.RegisterAndLoginAsync(client);
         var day = LocalDate(daysAhead: 90);
         var expiring = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(day, "08:00"), VietnamTime(day, "09:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(day, "08:00"), VietnamTime(day, "09:00")));
         var toPay = await CreateBookingAsync(client, user.AccessToken,
-            Body(court.TennisCourtSportId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
+            Body(court.TennisCourtUnitId, VietnamTime(day, "10:00"), VietnamTime(day, "11:00")));
         await factory.SetBookingTimesAsync(expiring.Id, createdAtUtc: DateTime.UtcNow.AddMinutes(-20));
 
         await using var connection = new MySqlConnection(factory.ConnectionString);

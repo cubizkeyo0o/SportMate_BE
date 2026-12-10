@@ -4,24 +4,25 @@ using SportMate.Domain.Entities;
 
 namespace SportMate.Infrastructure.Persistence.Configurations;
 
-internal sealed class CourtSportConfiguration : IEntityTypeConfiguration<CourtSport>
+internal sealed class CourtUnitConfiguration : IEntityTypeConfiguration<CourtUnit>
 {
-    public void Configure(EntityTypeBuilder<CourtSport> builder)
+    public void Configure(EntityTypeBuilder<CourtUnit> builder)
     {
-        builder.ToTable("court_sports", t =>
-            t.HasCheckConstraint("ck_court_sports_price_per_hour", "price_per_hour >= 0"));
+        builder.ToTable("court_units", t =>
+            t.HasCheckConstraint("ck_court_units_price_per_hour", "price_per_hour >= 0"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
 
+        builder.Property(x => x.Name).HasMaxLength(CourtUnit.NameMaxLength).IsRequired();
         builder.Property(x => x.PricePerHour).HasPrecision(10, 2).IsRequired();
         builder.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
         builder.Property(x => x.IsActive).IsRequired();
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
 
-        // Court sports are deactivated, never deleted, so both relationships restrict deletes.
+        // Court units are deactivated, never deleted, so both relationships restrict deletes.
         builder.HasOne(x => x.Court)
-            .WithMany(c => c.CourtSports)
+            .WithMany(c => c.CourtUnits)
             .HasForeignKey(x => x.CourtId)
             .OnDelete(DeleteBehavior.Restrict);
 
@@ -30,9 +31,10 @@ internal sealed class CourtSportConfiguration : IEntityTypeConfiguration<CourtSp
             .HasForeignKey(x => x.SportId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => new { x.CourtId, x.SportId }).IsUnique();
+        // Names are unique per venue; MySQL's default utf8mb4 collation makes this case-insensitive.
+        builder.HasIndex(x => new { x.CourtId, x.Name }).IsUnique();
 
-        // Target of the composite FK from bookings, guaranteeing bookings.court_id matches the court sport.
+        // Target of the composite FK from bookings, guaranteeing bookings.court_id is the unit's venue.
         builder.HasAlternateKey(x => new { x.Id, x.CourtId });
     }
 }
