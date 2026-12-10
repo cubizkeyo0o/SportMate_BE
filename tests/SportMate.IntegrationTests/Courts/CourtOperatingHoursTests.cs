@@ -67,10 +67,10 @@ public sealed class CourtOperatingHoursTests(SportMateApiFactory factory) : ICla
         var created = await ReadAsync(add);
         Assert.Equal(ItemPath(court.Id, created.Id), add.Headers.Location?.OriginalString);
 
-        using var update = await Send(client, HttpMethod.Put, ItemPath(court.Id, created.Id), token, Period(3, "07:30", "11:45"));
+        using var update = await Send(client, HttpMethod.Put, ItemPath(court.Id, created.Id), token, Period(3, "07:30", "11:30"));
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
         var updated = await ReadAsync(update);
-        Assert.Equal((created.Id, 3, "07:30", "11:45"), (updated.Id, updated.DayOfWeek, updated.OpensAt, updated.ClosesAt));
+        Assert.Equal((created.Id, 3, "07:30", "11:30"), (updated.Id, updated.DayOfWeek, updated.OpensAt, updated.ClosesAt));
 
         Assert.Equal([updated], await ListAsync(client, token, court.Id));
 
@@ -198,6 +198,8 @@ public sealed class CourtOperatingHoursTests(SportMateApiFactory factory) : ICla
     [InlineData("6", "12:00", "opens_at")]
     [InlineData(null, "12:00", "opens_at")]
     [InlineData("06:00", null, "closes_at")]
+    [InlineData("06:15", "12:00", "opens_at")] // not on a 30-minute boundary
+    [InlineData("06:00", "11:45", "closes_at")]
     public async Task Add_WithInvalidTimes_Returns400(string? opensAt, string? closesAt, string field)
     {
         using var client = factory.CreateClient();

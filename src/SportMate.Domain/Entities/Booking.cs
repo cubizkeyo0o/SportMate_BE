@@ -102,15 +102,6 @@ public sealed class Booking : Entity
     public bool BlocksAvailability => BlockingStatuses.Contains(Status);
 
     /// <summary>
-    /// <c>price_per_hour * minutes / 60</c>, rounded to 2 decimals, midpoint away from zero.
-    /// </summary>
-    public static decimal CalculateTotalPrice(decimal pricePerHour, DateTime startsAtUtc, DateTime endsAtUtc)
-    {
-        var minutes = (decimal)(endsAtUtc - startsAtUtc).Ticks / TimeSpan.TicksPerMinute;
-        return decimal.Round(pricePerHour * minutes / 60m, 2, MidpointRounding.AwayFromZero);
-    }
-
-    /// <summary>
     /// When the hold of a Pending booking ends: <see cref="CreatedAtUtc"/> plus the hold duration.
     /// </summary>
     public DateTime HoldExpiresAtUtc(TimeSpan holdDuration) => CreatedAtUtc + holdDuration;

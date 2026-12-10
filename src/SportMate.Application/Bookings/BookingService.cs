@@ -68,6 +68,7 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
         var courtSport = await db.CourtSports
             .Include(cs => cs.Court)
             .Include(cs => cs.Sport)
+            .Include(cs => cs.PricePeriods)
             .FirstAsync(cs => cs.Id == courtSportId, cancellationToken);
         var hours = await db.CourtOperatingHours
             .AsNoTracking()
@@ -77,7 +78,8 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
         ValidateTimes(start, end, now, errors);
         ValidateBookable(courtSport, errors);
         ValidateSchedule(courtSport.Court, hours, start, end, errors);
-        var totalPrice = Booking.CalculateTotalPrice(courtSport.PricePerHour, start, end);
+        errors.ThrowIfAny();
+        var totalPrice = TotalPrice(courtSport, start, end);
         if (totalPrice > CourtSportInputRules.MaxPrice)
         {
             errors.Add("ends_at", "The booking is too long: its total price exceeds the maximum amount.");
@@ -253,8 +255,25 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
     }
 
     /// <summary>
+    /// Sum of the booking's 30-minute slots, each priced by the court-sport's price period for that local time
+    /// or by its default hourly price (section 11.7). The schedule must already be valid.
+    /// </summary>
+    private static decimal TotalPrice(CourtSport courtSport, DateTime start, DateTime end)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(courtSport.Court.TimeZoneId);
+        var localStart = TimeZoneInfo.ConvertTimeFromUtc(start, zone);
+        var localEnd = TimeZoneInfo.ConvertTimeFromUtc(end, zone);
+        return BookingSlots.TotalPrice(
+            courtSport.PricePerHour,
+            courtSport.PricePeriods.Where(p => p.DayOfWeek == localStart.DayOfWeek),
+            TimeOnly.FromDateTime(localStart),
+            TimeOnly.FromDateTime(localEnd));
+    }
+
+    /// <summary>
     /// The booking, in the court's local time, must be on one local day, avoid daylight-saving changes and
-    /// ambiguous times, and lie inside the union of that day's operating periods.
+    /// ambiguous times, consist of whole 30-minute slots, and lie inside the union of that day's operating
+    /// periods.
     /// </summary>
     private static void ValidateSchedule(
         Court court,
@@ -288,6 +307,13 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
         else if (localStart.Date != localEnd.Date)
         {
             errors.Add("ends_at", "A booking cannot cross midnight in the court's local time.");
+        }
+        else if (!BookingSlots.IsBoundary(TimeOnly.FromDateTime(localStart))
+                 || !BookingSlots.IsBoundary(TimeOnly.FromDateTime(localEnd)))
+        {
+            errors.Add(
+                "starts_at",
+                "Bookings are made of 30-minute slots: start and end on the hour or half hour in the court's local time.");
         }
         else
         {

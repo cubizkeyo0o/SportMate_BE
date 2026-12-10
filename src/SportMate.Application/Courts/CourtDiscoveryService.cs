@@ -14,12 +14,18 @@ namespace SportMate.Application.Courts;
 public sealed class CourtDiscoveryService(IApplicationDbContext db)
 {
     /// <summary>
-    /// All Active courts, ordered by name. A court is listed even if it has no sports or hours yet.
+    /// All Active courts, ordered by name. Without a sport filter a court is listed even if it has no sports or
+    /// hours yet; with <paramref name="sportId"/> only courts that currently offer that sport are listed (an
+    /// active court-sport link of an active sport).
     /// </summary>
-    public async Task<IReadOnlyList<DiscoveredCourtResponse>> ListAsync(CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<DiscoveredCourtResponse>> ListAsync(
+        Guid? sportId,
+        CancellationToken cancellationToken) =>
         await db.Courts
             .AsNoTracking()
             .Where(c => c.Status == CourtStatus.Active)
+            .Where(c => sportId == null
+                        || c.CourtSports.Any(cs => cs.SportId == sportId && cs.IsActive && cs.Sport.IsActive))
             .OrderBy(c => c.Name)
             .ThenBy(c => c.Id)
             .Select(c => new DiscoveredCourtResponse(
@@ -44,9 +50,14 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
     {
         await EnsureActiveCourtAsync(courtId, cancellationToken);
 
-        return await db.CourtSports
+        var courtSports = await db.CourtSports
             .AsNoTracking()
+            .Include(cs => cs.Sport)
+            .Include(cs => cs.PricePeriods)
             .Where(cs => cs.CourtId == courtId && cs.IsActive && cs.Sport.IsActive)
+            .ToListAsync(cancellationToken);
+
+        return courtSports
             .OrderBy(cs => cs.Sport.Name)
             .ThenBy(cs => cs.SportId)
             .Select(cs => new DiscoveredCourtSportResponse(
@@ -54,8 +65,17 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
                 new SportResponse(cs.Sport.Id, cs.Sport.Name, cs.Sport.Slug),
                 cs.PricePerHour,
                 cs.Currency,
-                cs.IsActive))
-            .ToListAsync(cancellationToken);
+                cs.IsActive,
+                cs.PricePeriods
+                    .OrderBy(p => p.DayOfWeek)
+                    .ThenBy(p => p.StartsAt)
+                    .Select(p => new DiscoveredPricePeriodResponse(
+                        (int)p.DayOfWeek,
+                        CourtOperatingHourInputRules.Format(p.StartsAt),
+                        CourtOperatingHourInputRules.Format(p.EndsAt),
+                        p.PricePerHour))
+                    .ToList()))
+            .ToList();
     }
 
     /// <summary>

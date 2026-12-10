@@ -20,8 +20,8 @@ public sealed class BookingConflictTests(SportMateApiFactory factory) : IClassFi
     [InlineData("09:30", "10:30")] // overlaps the beginning
     [InlineData("10:30", "11:30")] // overlaps the end
     [InlineData("09:00", "12:00")] // contains the existing booking
-    [InlineData("10:15", "10:45")] // inside the existing booking
-    [InlineData("10:59", "12:00")] // one minute of overlap
+    [InlineData("10:00", "10:30")] // inside the existing booking
+    [InlineData("10:30", "12:00")] // one slot of overlap
     public async Task Overlap_WithPendingBooking_Returns409(string start, string end)
     {
         using var client = factory.CreateClient();

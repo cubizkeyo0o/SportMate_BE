@@ -1,5 +1,6 @@
 using System.Globalization;
 using SportMate.Application.Common;
+using SportMate.Domain.Entities;
 
 namespace SportMate.Application.Courts;
 
@@ -49,13 +50,28 @@ internal static class CourtOperatingHourInputRules
         return time;
     }
 
+    /// <summary>
+    /// <see cref="Time"/> that must also be a 30-minute slot boundary (hh:00 or hh:30).
+    /// </summary>
+    public static TimeOnly? SlotTime(string? value, string field, string label, ValidationErrors errors)
+    {
+        var time = Time(value, field, label, errors);
+        if (time is not null && !BookingSlots.IsBoundary(time.Value))
+        {
+            errors.Add(field, $"{label} must be on the hour or half hour (for example 06:00 or 06:30).");
+            return null;
+        }
+
+        return time;
+    }
+
     public static (DayOfWeek Day, TimeOnly OpensAt, TimeOnly ClosesAt) Period(
         OperatingHourRequest request,
         ValidationErrors errors)
     {
         var day = DayOfWeek(request.DayOfWeek, errors);
-        var opensAt = Time(request.OpensAt, "opens_at", "Opening time", errors);
-        var closesAt = Time(request.ClosesAt, "closes_at", "Closing time", errors);
+        var opensAt = SlotTime(request.OpensAt, "opens_at", "Opening time", errors);
+        var closesAt = SlotTime(request.ClosesAt, "closes_at", "Closing time", errors);
         if (opensAt is not null && closesAt is not null && opensAt >= closesAt)
         {
             errors.Add("closes_at", "Closing time must be later than opening time; a period cannot cross midnight.");

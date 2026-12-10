@@ -19,16 +19,18 @@ public sealed record DiscoveredCourtResponse(
     CourtStatus Status);
 
 /// <summary>
-/// A sport a court currently offers, with its hourly price. Only active court-sport links of active sports
-/// are shown, so <paramref name="IsActive"/> is always true. <paramref name="CourtSportId"/> is the id of the
-/// court-sport link, as passed to <c>POST /api/v1/bookings</c> in <c>court_sport_id</c>.
+/// A sport a court currently offers, with its default hourly price and its time-of-week price periods. Only
+/// active court-sport links of active sports are shown, so <paramref name="IsActive"/> is always true.
+/// <paramref name="CourtSportId"/> is the id of the court-sport link, as passed to <c>POST /api/v1/bookings</c>
+/// in <c>court_sport_id</c>. <paramref name="PricePerHour"/> applies to every time no price period covers.
 /// </summary>
 public sealed record DiscoveredCourtSportResponse(
     Guid CourtSportId,
     SportResponse Sport,
     decimal PricePerHour,
     string Currency,
-    bool IsActive);
+    bool IsActive,
+    IReadOnlyList<DiscoveredPricePeriodResponse> PricePeriods);
 
 /// <param name="DayOfWeek">0 = Sunday ... 6 = Saturday.</param>
 /// <param name="OpensAt">Court-local time, "HH:mm".</param>

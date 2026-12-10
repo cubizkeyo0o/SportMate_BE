@@ -27,9 +27,9 @@ Every account logs in with the development password **`SportMate@123`**.
 
 ### Courts
 
-All courts use `Asia/Ho_Chi_Minh` and are open every day 06:00–22:00, except where noted. Prices are VND per hour.
+All courts use `Asia/Ho_Chi_Minh` and are open every day 06:00–22:00, except where noted. Prices are VND per hour: the default price, then the time-of-week price periods.
 
-| Court | Owner | City | Sports | Notes |
+| Court | Owner | City | Sports (default price) | Notes |
 |---|---|---|---|---|
 | Thao Dien Sports Hub | Minh | Ho Chi Minh City | Football 350,000; Basketball 220,000; Volleyball 180,000 | One physical court, three sports. 07:00–23:00 at weekends |
 | Phu Nhuan Pickleball & Tennis | Minh | Ho Chi Minh City | Pickleball 130,000; Tennis 160,000 | |
@@ -38,11 +38,26 @@ All courts use `Asia/Ho_Chi_Minh` and are open every day 06:00–22:00, except w
 | My Khe Beach Volleyball | Lan | Da Nang | Volleyball 150,000 | 05:30–19:00 |
 | Go Vap Mini Pitch | Minh | Ho Chi Minh City | Football 300,000 | **Inactive**: hidden from discovery |
 
+Price periods (court-local):
+
+| Court sport | Days | Time | Price |
+|---|---|---|---|
+| Thao Dien football | Mon–Fri | 17:00–23:00 | 450,000 |
+| Thao Dien football | Sat–Sun | 07:00–23:00 | 450,000 |
+| Thao Dien basketball | Mon–Fri | 17:00–22:00 | 260,000 |
+| Thao Dien volleyball | Sat–Sun | 07:00–23:00 | 220,000 |
+| Phu Nhuan pickleball | every day | 17:00–22:00 | 160,000 |
+| Phu Nhuan tennis | Sat–Sun | 06:00–22:00 | 200,000 |
+| Ba Dinh badminton | every day | 06:00–08:00 | 90,000 |
+| Ba Dinh badminton | Mon–Fri | 17:00–21:00 | 140,000 |
+| Tay Ho tennis | every day | 17:00–22:00 | 220,000 |
+| My Khe volleyball | Sat–Sun | 05:30–19:00 | 180,000 |
+
 ### Bookings and play requests
 
 Their times are relative to the day the script runs (court-local), so there is always history and upcoming activity:
 
-- **Bookings** in every status: Completed (7 and 2 days ago), NoShow (3 days ago), Confirmed (in 1–5 days, including Minh booking Lan's court as a normal user), Cancelled by the booker, Cancelled because the hold expired, and one **Pending** hold created when the script runs (it blocks the court for 15 minutes, then expires).
+- **Bookings** (whole 30-minute slots, totals calculated from the price periods) in every status: Completed (7 and 2 days ago), NoShow (3 days ago), Confirmed (in 1–5 days, including Minh booking Lan's court as a normal user), Cancelled by the booker, Cancelled because the hold expired, and one **Pending** hold created when the script runs (it blocks the court for 15 minutes, then expires).
 - **Play requests** in every status: Open with accepted and pending players, Full (1 of 1 accepted), Open with a withdrawn and a rejected player, Open with no participants (so the host can still edit every detail), Cancelled, Completed (5 days ago), and an Open request hosted by a CourtOwner.
 
 Log in as the host (An, Chi, Binh, Linh, Duc or Minh) to see and manage participants, or as Minh, Lan or the Admin to manage courts and their bookings.
@@ -53,7 +68,7 @@ Every row has a fixed id starting with `5eed0000-0000-4000-801` and is inserted 
 
 - Accounts get their name, phone, role, status and the development password back.
 - Booking and play-request times move back around the current day. If you created bookings yourself on a seed court, a rerun may move a seed booking onto the same time; book your own tests on other times or other courts.
-- Extra operating periods added to the seed courts are removed. Nothing else is dropped, truncated or deleted, and no other account, court or booking is touched.
+- Extra operating periods and price periods added to the seed courts are removed. Nothing else is dropped, truncated or deleted, and no other account, court or booking is touched.
 - It runs in one transaction: if anything fails (for example a sport is missing or inactive), nothing is changed.
 
 To own the `dev-court-discovery.sql` courts with a real login, run `dev-sample-data.sql` first and set `@owner_email = 'owner.minh@sportmate.local'` at the top of `dev-court-discovery.sql`.
@@ -105,7 +120,7 @@ In a GUI client, run the file as a **script**, not as a single statement:
 - **DBeaver**: open the file in a SQL editor on the `sportmate` database and use *Execute SQL Script* (**Alt+X**). *Execute SQL Statement* (Ctrl+Enter) sends the whole file as one statement, and MySQL rejects it with `SQL Error [1064]` near the second statement (`SET @now = …`). Nothing is changed when that happens.
 - **MySQL Workbench**: open the file and use *Execute* (the lightning bolt, Ctrl+Shift+Enter), not *Execute current statement*.
 
-`dev-sample-data.sql` ends by printing how many seed rows each table has (9 users, 20 sport profiles, 6 courts, 10 court sports, 42 operating periods, 10 bookings, 7 play requests, 7 participants). `dev-court-discovery.sql` ends by printing each of its courts with its number of sports and operating periods:
+`dev-sample-data.sql` ends by printing how many seed rows each table has (9 users, 20 sport profiles, 6 courts, 10 court sports, 42 operating periods, 44 price periods, 10 bookings, 7 play requests, 7 participants). `dev-court-discovery.sql` ends by printing each of its courts with its number of sports and operating periods:
 
 ```text
 SportMate Tennis Center     Active    2  8

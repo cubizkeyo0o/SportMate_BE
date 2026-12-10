@@ -249,24 +249,4 @@ public sealed class BookingLifecycleTests
             Assert.Equal(status, booking.Status);
         }
     }
-
-    // ---- price ----
-
-    [Theory]
-    [InlineData("100000", 60, "100000.00")]
-    [InlineData("150000", 90, "225000.00")]  // fractional hour
-    [InlineData("100000", 45, "75000.00")]
-    [InlineData("100.01", 50, "83.34")]      // 83.341666...
-    [InlineData("0.01", 30, "0.01")]         // 0.005 rounds away from zero (banker's rounding would give 0.00)
-    [InlineData("0.03", 30, "0.02")]         // 0.015 -> 0.02
-    [InlineData("0", 120, "0.00")]
-    [InlineData("99.99", 1, "1.67")]         // 1.6665
-    public void CalculateTotalPrice_UsesMinutesAndRoundsAwayFromZero(string pricePerHour, int minutes, string expected)
-    {
-        var price = decimal.Parse(pricePerHour, System.Globalization.CultureInfo.InvariantCulture);
-
-        var total = Booking.CalculateTotalPrice(price, Start, Start.AddMinutes(minutes));
-
-        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), total);
-    }
 }

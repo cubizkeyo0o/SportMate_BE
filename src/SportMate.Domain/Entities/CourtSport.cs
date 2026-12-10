@@ -42,6 +42,11 @@ public sealed class CourtSport : Entity
     public DateTime UpdatedAtUtc { get; private set; }
 
     /// <summary>
+    /// Weekly time ranges with their own hourly price; <see cref="PricePerHour"/> applies to every other time.
+    /// </summary>
+    public ICollection<CourtSportPricePeriod> PricePeriods { get; private set; } = new List<CourtSportPricePeriod>();
+
+    /// <summary>
     /// The price is per hour and may be zero. Setting the current price is a no-op.
     /// </summary>
     public void ChangePrice(decimal pricePerHour, string currency, DateTime utcNow)

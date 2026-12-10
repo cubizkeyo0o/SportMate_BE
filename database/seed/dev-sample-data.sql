@@ -5,6 +5,8 @@
 -- Development/test data only. Never run against a production database.
 -- Not a migration and not run by the application or by the automated tests.
 --
+-- Courts are booked in 30-minute slots and priced by time of week (price periods).
+--
 -- Every seed account can log in with the password  SportMate@123  (development only).
 --
 -- Safe to run repeatedly: every row has a fixed id (prefix 5eed0000-0000-4000-801x-) and is inserted or
@@ -178,6 +180,54 @@ ON DUPLICATE KEY UPDATE
     updated_at_utc = @now;
 
 -- -----------------------------------------------------------------------------------------------------
+-- Price periods (time-of-week prices, VND per hour). Times not covered use the court sport's default price
+-- above. days: comma-separated day_of_week values (0 = Sunday ... 6 = Saturday).
+-- Ids are 8018-<rule no, 10 digits><day, 2 digits>. Other periods of the seed court sports are removed first.
+-- -----------------------------------------------------------------------------------------------------
+DELETE FROM court_sport_price_periods
+WHERE court_sport_id IN (@cs_c1_football, @cs_c1_basketball, @cs_c1_volleyball, @cs_c2_pickleball, @cs_c2_tennis,
+                         @cs_c3_badminton, @cs_c3_tabletennis, @cs_c4_tennis, @cs_c5_volleyball, @cs_c6_football)
+  AND id NOT LIKE '5eed0000-0000-4000-8018-%';
+
+INSERT INTO court_sport_price_periods (id, court_sport_id, day_of_week, starts_at, ends_at, price_per_hour, created_at_utc, updated_at_utc)
+SELECT * FROM (
+SELECT CONCAT('5eed0000-0000-4000-8018-', LPAD(r.no, 10, '0'), LPAD(d.dow, 2, '0')) AS id,
+       r.court_sport_id,
+       d.dow,
+       r.starts_at,
+       r.ends_at,
+       r.price_per_hour,
+       @now AS created_at_utc,
+       @now AS updated_at_utc
+FROM (
+    -- Thao Dien football: weekday evenings and all weekend cost more.
+    SELECT 1 AS no, @cs_c1_football AS court_sport_id, '1,2,3,4,5' AS days, '17:00:00' AS starts_at, '23:00:00' AS ends_at, 450000.00 AS price_per_hour
+    UNION ALL SELECT 2, @cs_c1_football,    '0,6',           '07:00:00', '23:00:00', 450000.00
+    UNION ALL SELECT 3, @cs_c1_basketball,  '1,2,3,4,5',     '17:00:00', '22:00:00', 260000.00
+    UNION ALL SELECT 4, @cs_c1_volleyball,  '0,6',           '07:00:00', '23:00:00', 220000.00
+    -- Phu Nhuan: evenings every day; tennis is dearer at weekends.
+    UNION ALL SELECT 5, @cs_c2_pickleball,  '0,1,2,3,4,5,6', '17:00:00', '22:00:00', 160000.00
+    UNION ALL SELECT 6, @cs_c2_tennis,      '0,6',           '06:00:00', '22:00:00', 200000.00
+    -- Ba Dinh badminton: early morning discount and weekday peak.
+    UNION ALL SELECT 7, @cs_c3_badminton,   '0,1,2,3,4,5,6', '06:00:00', '08:00:00',  90000.00
+    UNION ALL SELECT 8, @cs_c3_badminton,   '1,2,3,4,5',     '17:00:00', '21:00:00', 140000.00
+    -- Tay Ho tennis: floodlit evenings.
+    UNION ALL SELECT 9, @cs_c4_tennis,      '0,1,2,3,4,5,6', '17:00:00', '22:00:00', 220000.00
+    -- My Khe volleyball: weekends.
+    UNION ALL SELECT 10, @cs_c5_volleyball, '0,6',           '05:30:00', '19:00:00', 180000.00
+) AS r
+JOIN (SELECT 0 AS dow UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
+      UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6) AS d
+  ON FIND_IN_SET(d.dow, r.days) > 0
+) AS src
+ON DUPLICATE KEY UPDATE
+    day_of_week = VALUES(day_of_week),
+    starts_at = VALUES(starts_at),
+    ends_at = VALUES(ends_at),
+    price_per_hour = VALUES(price_per_hour),
+    updated_at_utc = @now;
+
+-- -----------------------------------------------------------------------------------------------------
 -- Operating hours, court-local. day_of_week: 0 = Sunday ... 6 = Saturday. Every seed court is open
 -- every day: 06:00-22:00, except Thao Dien (07:00-23:00 at weekends) and My Khe (05:30-19:00).
 -- Ids are 8014-<court no, 10 digits><day, 2 digits>. Other periods of the seed courts are removed first.
@@ -209,7 +259,7 @@ ON DUPLICATE KEY UPDATE
 -- -----------------------------------------------------------------------------------------------------
 -- Bookings. status: 1 = Pending, 2 = Confirmed, 3 = Cancelled, 4 = Completed, 5 = NoShow.
 -- Times are court-local on a day relative to @today, converted to UTC. Blocking bookings (Pending and
--- Confirmed) never overlap on the same physical court. total_price = price_per_hour x hours.
+-- Confirmed) never overlap on the same physical court. total_price is recalculated from the price periods afterwards.
 -- -----------------------------------------------------------------------------------------------------
 INSERT INTO bookings (id, user_id, court_id, court_sport_id, starts_at_utc, ends_at_utc, total_price, currency, status, cancellation_reason, cancelled_at_utc, created_at_utc, updated_at_utc)
 SELECT * FROM (
@@ -259,6 +309,25 @@ ON DUPLICATE KEY UPDATE
     cancelled_at_utc = VALUES(cancelled_at_utc),
     created_at_utc = VALUES(created_at_utc),
     updated_at_utc = VALUES(updated_at_utc);
+
+-- Booking totals follow the pricing rule: every 30-minute slot costs half the hourly price of the price
+-- period containing it on that court-local day, or half the default price (docs/BUSINESS_RULES.md 11.7).
+UPDATE bookings b
+JOIN court_sports cs ON cs.id = b.court_sport_id
+SET b.total_price = (
+    SELECT ROUND(SUM(COALESCE(
+               (SELECT p.price_per_hour
+                FROM court_sport_price_periods p
+                WHERE p.court_sport_id = cs.id
+                  AND p.day_of_week = DAYOFWEEK(b.starts_at_utc + INTERVAL 7 HOUR) - 1
+                  AND p.starts_at <= TIME(b.starts_at_utc + INTERVAL 7 HOUR + INTERVAL n.i * 30 MINUTE)
+                  AND p.ends_at >= TIME(b.starts_at_utc + INTERVAL 7 HOUR + INTERVAL (n.i + 1) * 30 MINUTE)
+                LIMIT 1),
+               cs.price_per_hour)) / 2, 2)
+    FROM (SELECT 0 AS i UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+          UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) AS n
+    WHERE b.starts_at_utc + INTERVAL n.i * 30 MINUTE < b.ends_at_utc)
+WHERE b.id LIKE '5eed0000-0000-4000-8015-%';
 
 -- -----------------------------------------------------------------------------------------------------
 -- Play requests. status: 1 = Open, 2 = Full, 3 = Cancelled, 4 = Completed. Every host has a profile for
@@ -357,6 +426,7 @@ UNION ALL SELECT 'user_sport_profiles', COUNT(*) FROM user_sport_profiles WHERE 
 UNION ALL SELECT 'courts', COUNT(*) FROM courts WHERE id LIKE '5eed0000-0000-4000-8012-%'
 UNION ALL SELECT 'court_sports', COUNT(*) FROM court_sports WHERE id LIKE '5eed0000-0000-4000-8013-%'
 UNION ALL SELECT 'court_operating_hours', COUNT(*) FROM court_operating_hours WHERE id LIKE '5eed0000-0000-4000-8014-%'
+UNION ALL SELECT 'court_sport_price_periods', COUNT(*) FROM court_sport_price_periods WHERE id LIKE '5eed0000-0000-4000-8018-%'
 UNION ALL SELECT 'bookings', COUNT(*) FROM bookings WHERE id LIKE '5eed0000-0000-4000-8015-%'
 UNION ALL SELECT 'play_requests', COUNT(*) FROM play_requests WHERE id LIKE '5eed0000-0000-4000-8016-%'
 UNION ALL SELECT 'play_request_participants', COUNT(*) FROM play_request_participants WHERE id LIKE '5eed0000-0000-4000-8017-%';

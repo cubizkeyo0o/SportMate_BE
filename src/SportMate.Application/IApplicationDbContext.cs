@@ -21,6 +21,8 @@ public interface IApplicationDbContext
 
     DbSet<CourtOperatingHour> CourtOperatingHours { get; }
 
+    DbSet<CourtSportPricePeriod> CourtSportPricePeriods { get; }
+
     DbSet<Sport> Sports { get; }
 
     DbSet<UserSportProfile> UserSportProfiles { get; }

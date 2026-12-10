@@ -278,6 +278,58 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtSportPricePeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CourtSportId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("court_sport_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<byte>("DayOfWeek")
+                        .HasColumnType("tinyint unsigned")
+                        .HasColumnName("day_of_week");
+
+                    b.Property<TimeOnly>("EndsAt")
+                        .HasColumnType("time")
+                        .HasColumnName("ends_at");
+
+                    b.Property<decimal>("PricePerHour")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("price_per_hour");
+
+                    b.Property<TimeOnly>("StartsAt")
+                        .HasColumnType("time")
+                        .HasColumnName("starts_at");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_court_sport_price_periods");
+
+                    b.HasIndex("CourtSportId", "DayOfWeek", "StartsAt")
+                        .IsUnique()
+                        .HasDatabaseName("ix_court_sport_price_periods_court_sport_id_day_of_week_starts_~");
+
+                    b.ToTable("court_sport_price_periods", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_court_sport_price_periods_day_of_week", "day_of_week BETWEEN 0 AND 6");
+
+                            t.HasCheckConstraint("ck_court_sport_price_periods_price", "price_per_hour >= 0");
+
+                            t.HasCheckConstraint("ck_court_sport_price_periods_time_range", "starts_at < ends_at");
+                        });
+                });
+
             modelBuilder.Entity("SportMate.Domain.Entities.PlayRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -752,6 +804,18 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                     b.Navigation("Sport");
                 });
 
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtSportPricePeriod", b =>
+                {
+                    b.HasOne("SportMate.Domain.Entities.CourtSport", "CourtSport")
+                        .WithMany("PricePeriods")
+                        .HasForeignKey("CourtSportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_court_sport_price_periods_court_sports_court_sport_id");
+
+                    b.Navigation("CourtSport");
+                });
+
             modelBuilder.Entity("SportMate.Domain.Entities.PlayRequest", b =>
                 {
                     b.HasOne("SportMate.Domain.Entities.User", "Creator")
@@ -834,6 +898,11 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                     b.Navigation("CourtSports");
 
                     b.Navigation("OperatingHours");
+                });
+
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtSport", b =>
+                {
+                    b.Navigation("PricePeriods");
                 });
 
             modelBuilder.Entity("SportMate.Domain.Entities.PlayRequest", b =>

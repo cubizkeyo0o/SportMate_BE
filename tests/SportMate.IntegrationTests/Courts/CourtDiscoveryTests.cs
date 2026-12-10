@@ -247,7 +247,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         var items = json.RootElement.EnumerateArray().ToList();
         Assert.All(items, item =>
         {
-            AssertExactFields(item, ["court_sport_id", "sport", "price_per_hour", "currency", "is_active"]);
+            AssertExactFields(item, ["court_sport_id", "sport", "price_per_hour", "currency", "is_active", "price_periods"]);
             AssertExactFields(item.GetProperty("sport"), ["id", "name", "slug"]);
         });
         var tennis = items.Single(i => i.GetProperty("sport").GetProperty("slug").GetString() == "tennis");

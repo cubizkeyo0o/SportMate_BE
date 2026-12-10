@@ -12,13 +12,37 @@ namespace SportMate.API.Controllers;
 [Authorize]
 [Route("api/v1/discovery/courts")]
 [Produces("application/json")]
-public sealed class CourtDiscoveryController(CourtDiscoveryService discoveryService) : ControllerBase
+public sealed class CourtDiscoveryController(
+    CourtDiscoveryService discoveryService,
+    CourtAvailabilityService availabilityService) : ControllerBase
 {
+    /// <param name="sportId">Optional: only courts that currently offer this sport.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<DiscoveredCourtResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<IReadOnlyList<DiscoveredCourtResponse>>> List(CancellationToken cancellationToken) =>
-        Ok(await discoveryService.ListAsync(cancellationToken));
+    public async Task<ActionResult<IReadOnlyList<DiscoveredCourtResponse>>> List(
+        [FromQuery(Name = "sport_id")] Guid? sportId,
+        CancellationToken cancellationToken) =>
+        Ok(await discoveryService.ListAsync(sportId, cancellationToken));
+
+    /// <summary>
+    /// The 30-minute slot grid for one sport on one day: every Active court offering the sport, with each
+    /// slot's state (free, booked, unavailable) and hourly price.
+    /// </summary>
+    /// <param name="sportId">Required: the sport to book.</param>
+    /// <param name="date">Required: "yyyy-MM-dd", the day in each court's local time.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    [HttpGet("availability")]
+    [ProducesResponseType<CourtAvailabilityResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CourtAvailabilityResponse>> Availability(
+        [FromQuery(Name = "sport_id")] Guid? sportId,
+        [FromQuery(Name = "date")] string? date,
+        CancellationToken cancellationToken) =>
+        await availabilityService.GetAsync(sportId, date, cancellationToken);
 
     [HttpGet("{courtId:guid}")]
     [ProducesResponseType<DiscoveredCourtResponse>(StatusCodes.Status200OK)]

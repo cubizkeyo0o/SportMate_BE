@@ -453,8 +453,8 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
 
     [Theory]
     [InlineData("10:00", "11:00", "80000.00")]
-    [InlineData("10:00", "10:45", "60000.00")]
-    [InlineData("10:00", "10:07", "9333.33")] // 9333.333...
+    [InlineData("10:00", "10:30", "40000.00")]
+    [InlineData("10:30", "12:00", "120000.00")]
     [InlineData("06:00", "14:00", "640000.00")]
     public async Task Create_CalculatesPriceFromTheCourtSportsHourlyPrice(string start, string end, string expected)
     {
@@ -467,6 +467,51 @@ public sealed class CreateBookingTests(SportMateApiFactory factory) : IClassFixt
 
         Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), booking.TotalPrice);
         Assert.Equal("VND", booking.Currency);
+    }
+
+    [Theory]
+    [InlineData("10:15", "11:00")]
+    [InlineData("10:00", "10:45")]
+    [InlineData("10:00", "10:07")]
+    public async Task Create_OffTheHalfHour_Returns400(string start, string end)
+    {
+        using var client = factory.CreateClient();
+        var court = await ArrangeCourtAsync(factory, client);
+        var user = await AuthApi.RegisterAndLoginAsync(client);
+
+        using var response = await CreateAsync(client, user.AccessToken,
+            Body(court.BadmintonCourtSportId, VietnamTime(Day, start), VietnamTime(Day, end)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("30-minute", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Create_PricesEachSlotByItsPricePeriod()
+    {
+        using var client = factory.CreateClient();
+        var court = await ArrangeCourtAsync(factory, client);
+        var user = await AuthApi.RegisterAndLoginAsync(client);
+        var day = (int)Day.DayOfWeek;
+        foreach (var (startsAt, endsAt, price) in new[] { ("17:00", "19:00", 120_000m), ("19:00", "22:00", 160_000m) })
+        {
+            using var add = await client.SendAsync(AuthApi.Authorized(HttpMethod.Post,
+                $"/api/v1/courts/{court.Court.Id}/sports/{Badminton}/price-periods", court.Owner.AccessToken,
+                new { day_of_week = day, starts_at = startsAt, ends_at = endsAt, price_per_hour = price }));
+            Assert.Equal(HttpStatusCode.Created, add.StatusCode);
+        }
+
+        // 16:00-17:00 at the default 80k, 17:00-19:00 at 120k, 19:00-19:30 at 160k.
+        var booking = await CreateBookingAsync(client, user.AccessToken,
+            Body(court.BadmintonCourtSportId, VietnamTime(Day, "16:00"), VietnamTime(Day, "19:30")));
+
+        Assert.Equal(400_000.00m, booking.TotalPrice);
+
+        // Another day has no periods, so the default price applies.
+        var nextDay = Day.AddDays(1);
+        var other = await CreateBookingAsync(client, user.AccessToken,
+            Body(court.BadmintonCourtSportId, VietnamTime(nextDay, "17:00"), VietnamTime(nextDay, "18:00")));
+        Assert.Equal(80_000.00m, other.TotalPrice);
     }
 
     [Fact]

@@ -24,6 +24,8 @@ public sealed class SportMateDbContext(DbContextOptions<SportMateDbContext> opti
 
     public DbSet<CourtOperatingHour> CourtOperatingHours => Set<CourtOperatingHour>();
 
+    public DbSet<CourtSportPricePeriod> CourtSportPricePeriods => Set<CourtSportPricePeriod>();
+
     public DbSet<Booking> Bookings => Set<Booking>();
 
     public DbSet<PlayRequest> PlayRequests => Set<PlayRequest>();
