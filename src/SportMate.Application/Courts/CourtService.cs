@@ -49,6 +49,47 @@ public sealed class CourtService(IApplicationDbContext db, TimeProvider timeProv
         return CourtResponse.From(court);
     }
 
+    /// <summary>
+    /// The courts the caller manages, ordered by name, whatever their status: every court for an Admin,
+    /// the courts assigned to the caller for a CourtOwner.
+    /// </summary>
+    public async Task<IReadOnlyList<CourtResponse>> ListManagedAsync(
+        Guid actorId,
+        UserRole actorRole,
+        CancellationToken cancellationToken)
+    {
+        var courts = actorRole switch
+        {
+            UserRole.Admin => db.Courts.AsNoTracking(),
+            UserRole.CourtOwner => db.Courts.AsNoTracking().Where(c => c.OwnerId == actorId),
+            _ => throw new ForbiddenException("You do not have permission to manage courts.")
+        };
+
+        var list = await courts.OrderBy(c => c.Name).ToListAsync(cancellationToken);
+        return list.Select(CourtResponse.From).ToList();
+    }
+
+    /// <summary>
+    /// Admin only. The users that can be assigned as a court owner (active, CourtOwner role), ordered by
+    /// display name.
+    /// </summary>
+    public async Task<IReadOnlyList<CourtOwnerResponse>> ListAssignableOwnersAsync(
+        UserRole actorRole,
+        CancellationToken cancellationToken)
+    {
+        if (actorRole != UserRole.Admin)
+        {
+            throw new ForbiddenException("Only an Admin can list court owners.");
+        }
+
+        return await db.Users
+            .AsNoTracking()
+            .Where(u => u.Role == UserRole.CourtOwner && u.Status == UserStatus.Active)
+            .OrderBy(u => u.DisplayName)
+            .Select(u => new CourtOwnerResponse(u.Id, u.DisplayName, u.Email))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<CourtResponse> GetAsync(
         Guid courtId,
         Guid actorId,

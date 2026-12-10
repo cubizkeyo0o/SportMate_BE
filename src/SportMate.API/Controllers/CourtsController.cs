@@ -28,6 +28,29 @@ public sealed class CourtsController(CourtService courtService) : ControllerBase
         return CreatedAtAction(nameof(Get), new { id = court.Id }, court);
     }
 
+    /// <summary>
+    /// The courts the caller manages, any status: all courts for Admin, assigned courts for a CourtOwner.
+    /// </summary>
+    [Authorize(Roles = Managers)]
+    [HttpGet]
+    [ProducesResponseType<IReadOnlyList<CourtResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<CourtResponse>>> ListManaged(CancellationToken cancellationToken) =>
+        Ok(await courtService.ListManagedAsync(User.GetUserId(), User.GetUserRole(), cancellationToken));
+
+    /// <summary>
+    /// Admin only. Active users with the CourtOwner role, who can be assigned as a court's owner.
+    /// </summary>
+    [Authorize(Roles = Roles.Admin)]
+    [HttpGet("/api/v1/court-owners")]
+    [ProducesResponseType<IReadOnlyList<CourtOwnerResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<CourtOwnerResponse>>> ListAssignableOwners(
+        CancellationToken cancellationToken) =>
+        Ok(await courtService.ListAssignableOwnersAsync(User.GetUserRole(), cancellationToken));
+
     [Authorize(Roles = Managers)]
     [HttpGet("{id:guid}")]
     [ProducesResponseType<CourtResponse>(StatusCodes.Status200OK)]

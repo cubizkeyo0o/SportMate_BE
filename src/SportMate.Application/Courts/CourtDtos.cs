@@ -34,6 +34,11 @@ public sealed record CourtResponse(
 }
 
 /// <summary>
+/// A user an Admin can assign as a court owner: active, with the CourtOwner role.
+/// </summary>
+public sealed record CourtOwnerResponse(Guid Id, string DisplayName, string Email);
+
+/// <summary>
 /// Admin only. <paramref name="OwnerId"/> must be an active user with the CourtOwner role.
 /// New courts start <see cref="CourtStatus.Active"/>.
 /// </summary>
