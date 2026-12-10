@@ -1,10 +1,68 @@
 # Development seed data
 
-`dev-court-discovery.sql` fills a **local development** database with courts for trying out court discovery in the app (Home → Courts → Court detail). It is not a migration, the API never runs it, and the automated tests do not use it (they build their own databases).
+Two independent scripts fill a **local development** database. Neither is a migration, the API never runs them, and the automated tests do not use them. Never run them against a production database.
 
-Never run it against a production database.
+- [`dev-sample-data.sql`](#dev-sample-datasql): accounts for every role (all can log in), sport profiles, courts, bookings and play requests. Start here.
+- [`dev-court-discovery.sql`](#dev-court-discoverysql): edge cases for court discovery (a court with no sports, one with no hours, an inactive court).
 
-## What it creates
+Both are run the same way (see [Running a script](#running-a-script)) and can be run in either order, as often as you like.
+
+## dev-sample-data.sql
+
+### Accounts
+
+Every account logs in with the development password **`SportMate@123`**.
+
+| Email | Name | Role | Status | Sport profiles (skill 1–5) |
+|---|---|---|---|---|
+| `admin@sportmate.local` | SportMate Admin | Admin | Active | Tennis 3 |
+| `owner.minh@sportmate.local` | Trần Quang Minh | CourtOwner | Active | Volleyball 3, Tennis 3 |
+| `owner.lan@sportmate.local` | Phạm Ngọc Lan | CourtOwner | Active | Badminton 5 |
+| `an.nguyen@sportmate.local` | Nguyễn Văn An | User | Active | Football 3, Badminton 2, Volleyball 2 |
+| `binh.le@sportmate.local` | Lê Thanh Bình | User | Active | Football 3, Tennis 4, Pickleball 3 |
+| `chi.tran@sportmate.local` | Trần Thị Chi | User | Active | Badminton 4, Volleyball 3, Table Tennis 3 |
+| `duc.pham@sportmate.local` | Phạm Minh Đức | User | Active | Football 4, Basketball 4, Tennis 2 |
+| `linh.vo@sportmate.local` | Võ Thùy Linh | User | Active | Tennis 3, Badminton 3, Pickleball 2 |
+| `khoa.dang@sportmate.local` | Đặng Anh Khoa | User | **Suspended** | Football 2 |
+
+### Courts
+
+All courts use `Asia/Ho_Chi_Minh` and are open every day 06:00–22:00, except where noted. Prices are VND per hour.
+
+| Court | Owner | City | Sports | Notes |
+|---|---|---|---|---|
+| Thao Dien Sports Hub | Minh | Ho Chi Minh City | Football 350,000; Basketball 220,000; Volleyball 180,000 | One physical court, three sports. 07:00–23:00 at weekends |
+| Phu Nhuan Pickleball & Tennis | Minh | Ho Chi Minh City | Pickleball 130,000; Tennis 160,000 | |
+| Ba Dinh Badminton Hall | Lan | Hanoi | Badminton 110,000; Table Tennis 70,000 | |
+| Tay Ho Tennis Court | Lan | Hanoi | Tennis 180,000 | |
+| My Khe Beach Volleyball | Lan | Da Nang | Volleyball 150,000 | 05:30–19:00 |
+| Go Vap Mini Pitch | Minh | Ho Chi Minh City | Football 300,000 | **Inactive**: hidden from discovery |
+
+### Bookings and play requests
+
+Their times are relative to the day the script runs (court-local), so there is always history and upcoming activity:
+
+- **Bookings** in every status: Completed (7 and 2 days ago), NoShow (3 days ago), Confirmed (in 1–5 days, including Minh booking Lan's court as a normal user), Cancelled by the booker, Cancelled because the hold expired, and one **Pending** hold created when the script runs (it blocks the court for 15 minutes, then expires).
+- **Play requests** in every status: Open with accepted and pending players, Full (1 of 1 accepted), Open with a withdrawn and a rejected player, Open with no participants (so the host can still edit every detail), Cancelled, Completed (5 days ago), and an Open request hosted by a CourtOwner.
+
+Log in as the host (An, Chi, Binh, Linh, Duc or Minh) to see and manage participants, or as Minh, Lan or the Admin to manage courts and their bookings.
+
+### Rerunning
+
+Every row has a fixed id starting with `5eed0000-0000-4000-801` and is inserted or updated in place:
+
+- Accounts get their name, phone, role, status and the development password back.
+- Booking and play-request times move back around the current day. If you created bookings yourself on a seed court, a rerun may move a seed booking onto the same time; book your own tests on other times or other courts.
+- Extra operating periods added to the seed courts are removed. Nothing else is dropped, truncated or deleted, and no other account, court or booking is touched.
+- It runs in one transaction: if anything fails (for example a sport is missing or inactive), nothing is changed.
+
+To own the `dev-court-discovery.sql` courts with a real login, run `dev-sample-data.sql` first and set `@owner_email = 'owner.minh@sportmate.local'` at the top of `dev-court-discovery.sql`.
+
+## dev-court-discovery.sql
+
+`dev-court-discovery.sql` adds courts for trying out court discovery in the app (Home → Courts → Court detail).
+
+### What it creates
 
 | Id | Court | Status | City | Sports (VND per hour) | Operating hours (court-local) |
 |---|---|---|---|---|---|
@@ -20,27 +78,7 @@ Sports are the ones seeded by the migrations, looked up by slug (`tennis`, `pick
 
 The courts need an owner. By default the script creates one account for that, `dev-seed-owner@sportmate.local` (CourtOwner). **It cannot log in**: its stored password hash is intentionally invalid, so every login attempt fails. To make one of your own accounts the owner instead, register it, promote it to CourtOwner (see the backend README), and change `SET @owner_email = …` at the top of the script before running it.
 
-## Running it
-
-Apply the migrations first (backend README), then run the script with the MySQL client that comes with MySQL Server, from the repository root. PowerShell:
-
-```powershell
-& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u <user> -p sportmate -e "source backend/database/seed/dev-court-discovery.sql"
-```
-
-`-p` prompts for the password. Use the same account and database as your `ConnectionStrings:DefaultConnection`. In MySQL Workbench you can instead open the file and execute it.
-
-The script ends by printing each seed court with its number of sports and operating periods:
-
-```text
-SportMate Tennis Center     Active    2  8
-SportMate Badminton Arena   Active    3  7
-SportMate Community Court   Active    0  6
-SportMate Training Court    Active    1  0
-SportMate Closed Court      Inactive  1  7
-```
-
-## Rerunning
+### Rerunning
 
 Safe to run as often as you like; it never creates duplicates:
 
@@ -50,3 +88,29 @@ Safe to run as often as you like; it never creates duplicates:
 - It runs in one transaction: if anything fails (for example `@owner_email` is not an active CourtOwner, or a sport is missing or inactive), nothing is changed.
 
 To remove the seed data again, deactivate the seed courts (set `status = 2`) rather than deleting them, like any other court.
+
+## Running a script
+
+Apply the migrations first (backend README), then run a script with the MySQL client that comes with MySQL Server, from the repository root. PowerShell:
+
+```powershell
+& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u <user> -p sportmate -e "source backend/database/seed/dev-sample-data.sql"
+& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u <user> -p sportmate -e "source backend/database/seed/dev-court-discovery.sql"
+```
+
+`-p` prompts for the password. Use the same account and database as your `ConnectionStrings:DefaultConnection`.
+
+In a GUI client, run the file as a **script**, not as a single statement:
+
+- **DBeaver**: open the file in a SQL editor on the `sportmate` database and use *Execute SQL Script* (**Alt+X**). *Execute SQL Statement* (Ctrl+Enter) sends the whole file as one statement, and MySQL rejects it with `SQL Error [1064]` near the second statement (`SET @now = …`). Nothing is changed when that happens.
+- **MySQL Workbench**: open the file and use *Execute* (the lightning bolt, Ctrl+Shift+Enter), not *Execute current statement*.
+
+`dev-sample-data.sql` ends by printing how many seed rows each table has (9 users, 20 sport profiles, 6 courts, 10 court sports, 42 operating periods, 10 bookings, 7 play requests, 7 participants). `dev-court-discovery.sql` ends by printing each of its courts with its number of sports and operating periods:
+
+```text
+SportMate Tennis Center     Active    2  8
+SportMate Badminton Arena   Active    3  7
+SportMate Community Court   Active    0  6
+SportMate Training Court    Active    1  0
+SportMate Closed Court      Inactive  1  7
+```

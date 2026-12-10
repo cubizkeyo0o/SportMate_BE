@@ -12,4 +12,4 @@ Set `ConnectionStrings__DefaultConnection` in the environment to a MySQL connect
 
 ## Development seed data
 
-For sample courts to try court discovery locally, see [seed/README.md](seed/README.md).
+For sample accounts (every role, password `SportMate@123`), courts, bookings and play requests to try the app locally, see [seed/README.md](seed/README.md).
