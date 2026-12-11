@@ -31,83 +31,184 @@ public sealed class BookingService(IApplicationDbContext db, TimeProvider timePr
 
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
+    /// <summary>The most bookings one batch request may create.</summary>
+    public const int MaxBatchSize = 20;
+
     public async Task<BookingResponse> CreateAsync(
         Guid userId,
         CreateBookingRequest request,
+        CancellationToken cancellationToken) =>
+        (await CreateManyCoreAsync(userId, [request], batch: false, cancellationToken))[0];
+
+    /// <summary>
+    /// Creates several Pending bookings of one venue at once, all or nothing: one transaction under the
+    /// venue's lock, so if any of them is invalid or conflicts, none is created.
+    /// </summary>
+    public async Task<IReadOnlyList<BookingResponse>> CreateManyAsync(
+        Guid userId,
+        CreateBookingsRequest request,
         CancellationToken cancellationToken)
     {
         var errors = new ValidationErrors();
-        if (request.CourtUnitId is null)
+        var items = request.Items;
+        if (items is null || items.Count == 0)
         {
-            errors.Add("court_unit_id", "Court is required.");
+            errors.Add("items", "At least one booking is required.");
         }
-
-        var startsAt = BookingInputRules.Timestamp(request.StartsAt, "starts_at", errors);
-        var endsAt = BookingInputRules.Timestamp(request.EndsAt, "ends_at", errors);
-        if (startsAt is not null && endsAt is not null)
+        else if (items.Count > MaxBatchSize)
         {
-            ValidateTimes(startsAt.Value, endsAt.Value, UtcNow, errors);
+            errors.Add("items", $"At most {MaxBatchSize} bookings can be made at once.");
+        }
+        else if (items.Any(i => i is null))
+        {
+            errors.Add("items", "Bookings must not be empty.");
         }
 
         errors.ThrowIfAny();
-        var start = startsAt!.Value;
-        var end = endsAt!.Value;
-        var courtUnitId = request.CourtUnitId!.Value;
+        return await CreateManyCoreAsync(userId, items!.Select(i => i!).ToList(), batch: true, cancellationToken);
+    }
 
-        // The venue is resolved from the court unit, never taken from the client.
-        var courtId = await db.CourtUnits
-            .Where(cs => cs.Id == courtUnitId)
-            .Select(cs => (Guid?)cs.CourtId)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("Court not found.");
+    private async Task<IReadOnlyList<BookingResponse>> CreateManyCoreAsync(
+        Guid userId,
+        IReadOnlyList<CreateBookingRequest> items,
+        bool batch,
+        CancellationToken cancellationToken)
+    {
+        // Each item is validated with its own errors, reported under "items[i]." in a batch.
+        string Prefix(int index) => batch ? $"items[{index}]." : "";
+        var errors = new ValidationErrors();
+        var requested = new List<(Guid CourtUnitId, DateTime Start, DateTime End)>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var itemErrors = new ValidationErrors();
+            var item = items[i];
+            if (item.CourtUnitId is null)
+            {
+                itemErrors.Add("court_unit_id", "Court is required.");
+            }
 
+            var startsAt = BookingInputRules.Timestamp(item.StartsAt, "starts_at", itemErrors);
+            var endsAt = BookingInputRules.Timestamp(item.EndsAt, "ends_at", itemErrors);
+            if (startsAt is not null && endsAt is not null)
+            {
+                ValidateTimes(startsAt.Value, endsAt.Value, UtcNow, itemErrors);
+            }
+
+            if (!itemErrors.HasErrors)
+            {
+                // Two bookings of one request must not overlap on the same court unit.
+                var overlaps = requested.Any(r => r.CourtUnitId == item.CourtUnitId!.Value
+                                                  && r.Start < endsAt!.Value && r.End > startsAt!.Value);
+                if (overlaps)
+                {
+                    itemErrors.Add("starts_at", "This booking overlaps another booking of the same request.");
+                }
+
+                requested.Add((item.CourtUnitId!.Value, startsAt!.Value, endsAt!.Value));
+            }
+
+            errors.Merge(Prefix(i), itemErrors);
+        }
+
+        errors.ThrowIfAny();
+
+        // The venue is resolved from the court units, never taken from the client.
+        var unitIds = requested.Select(r => r.CourtUnitId).Distinct().ToList();
+        var venues = await db.CourtUnits
+            .Where(cs => unitIds.Contains(cs.Id))
+            .Select(cs => new { cs.Id, cs.CourtId })
+            .ToListAsync(cancellationToken);
+        if (venues.Count != unitIds.Count)
+        {
+            throw new NotFoundException("Court not found.");
+        }
+
+        var courtIds = venues.Select(v => v.CourtId).Distinct().ToList();
+        if (courtIds.Count > 1)
+        {
+            errors.Add("items", "All bookings of one request must be at the same venue.");
+            errors.ThrowIfAny();
+        }
+
+        var courtId = courtIds[0];
         await using var transaction = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await db.LockCourtForUpdateAsync(courtId, cancellationToken);
 
         // Everything below is read after the lock, so it cannot change until this transaction ends.
         var now = UtcNow;
-        var courtUnit = await db.CourtUnits
+        var units = await db.CourtUnits
             .Include(cs => cs.Court)
             .Include(cs => cs.Sport)
             .Include(cs => cs.PricePeriods)
-            .FirstAsync(cs => cs.Id == courtUnitId, cancellationToken);
+            .Where(cs => unitIds.Contains(cs.Id))
+            .ToDictionaryAsync(cs => cs.Id, cancellationToken);
         var hours = await db.CourtOperatingHours
             .AsNoTracking()
             .Where(h => h.CourtId == courtId)
             .ToListAsync(cancellationToken);
 
-        ValidateTimes(start, end, now, errors);
-        ValidateBookable(courtUnit, errors);
-        ValidateSchedule(courtUnit.Court, hours, start, end, errors);
-        errors.ThrowIfAny();
-        var totalPrice = TotalPrice(courtUnit, start, end);
-        if (totalPrice > CourtUnitInputRules.MaxPrice)
+        var prices = new decimal[requested.Count];
+        for (var i = 0; i < requested.Count; i++)
         {
-            errors.Add("ends_at", "The booking is too long: its total price exceeds the maximum amount.");
+            var (courtUnitId, start, end) = requested[i];
+            var courtUnit = units[courtUnitId];
+            var itemErrors = new ValidationErrors();
+            ValidateTimes(start, end, now, itemErrors);
+            ValidateBookable(courtUnit, itemErrors);
+            ValidateSchedule(courtUnit.Court, hours, start, end, itemErrors);
+            if (!itemErrors.HasErrors)
+            {
+                prices[i] = TotalPrice(courtUnit, start, end);
+                if (prices[i] > CourtUnitInputRules.MaxPrice)
+                {
+                    itemErrors.Add("ends_at", "The booking is too long: its total price exceeds the maximum amount.");
+                }
+            }
+
+            errors.Merge(Prefix(i), itemErrors);
         }
 
         errors.ThrowIfAny();
 
         await ExpireHoldsUnderLockAsync([courtId], b => b.CourtId == courtId, now, cancellationToken);
         var cutoff = now - Hold;
-        // Court units are the conflict unit: bookings of other court units of the venue never conflict.
-        var conflict = await db.Bookings.AnyAsync(
-            b => b.CourtUnitId == courtUnitId
-                 && b.StartsAtUtc < end
-                 && b.EndsAtUtc > start
-                 && (b.Status == BookingStatus.Confirmed
-                     || (b.Status == BookingStatus.Pending && b.CreatedAtUtc > cutoff)),
-            cancellationToken);
-        if (conflict)
+        var bookings = new List<Booking>();
+        for (var i = 0; i < requested.Count; i++)
         {
-            throw new ConflictException("The court is already booked for part of this time.");
+            var (courtUnitId, start, end) = requested[i];
+            // Court units are the conflict unit: bookings of other court units of the venue never conflict.
+            var conflict = await db.Bookings.AnyAsync(
+                b => b.CourtUnitId == courtUnitId
+                     && b.StartsAtUtc < end
+                     && b.EndsAtUtc > start
+                     && (b.Status == BookingStatus.Confirmed
+                         || (b.Status == BookingStatus.Pending && b.CreatedAtUtc > cutoff)),
+                cancellationToken);
+            if (conflict)
+            {
+                throw new ConflictException(batch
+                    ? $"{Describe(units[courtUnitId], start, end)} is already booked for part of this time."
+                    : "The court is already booked for part of this time.");
+            }
+
+            bookings.Add(new Booking(userId, units[courtUnitId], start, end, prices[i], now));
         }
 
-        var booking = new Booking(userId, courtUnit, start, end, totalPrice, now);
-        db.Bookings.Add(booking);
+        db.Bookings.AddRange(bookings);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return BookingResponse.From(booking, Hold);
+        return bookings.Select(b => BookingResponse.From(b, Hold)).ToList();
+    }
+
+    /// <summary>"Court 1 on 2026-12-12 08:00–09:00", in the court's local time.</summary>
+    private static string Describe(CourtUnit courtUnit, DateTime start, DateTime end)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(courtUnit.Court.TimeZoneId);
+        var localStart = TimeZoneInfo.ConvertTimeFromUtc(start, zone);
+        var localEnd = TimeZoneInfo.ConvertTimeFromUtc(end, zone);
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{courtUnit.Name} on {localStart:yyyy-MM-dd} {localStart:HH:mm}–{localEnd:HH:mm}");
     }
 
     public async Task<BookingResponse> GetAsync(

@@ -12,11 +12,13 @@ namespace SportMate.API.Controllers;
 [Produces("application/json")]
 public sealed class PlayRequestsController(IPlayRequestService playRequestService) : ControllerBase
 {
-    /// <summary>Lists open and full requests that match the caller's sport profile.</summary>
+    /// <summary>
+    /// Lists open and full requests: those matching the caller's sport profile, or every one for a guest.
+    /// </summary>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType<PlayRequestPageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<PlayRequestPageResponse>> Discover(
         [FromQuery(Name = "sport_id")] Guid? sportId,
         [FromQuery(Name = "starts_from_utc")] DateTimeOffset? startsFromUtc,
@@ -28,7 +30,7 @@ public sealed class PlayRequestsController(IPlayRequestService playRequestServic
         [FromQuery(Name = "page_size")] int pageSize = 20,
         CancellationToken cancellationToken = default) =>
         Ok(await playRequestService.DiscoverAsync(
-            User.GetUserId(),
+            User.FindUserId(),
             new PlayRequestQuery(sportId, startsFromUtc, startsToUtc, latitude, longitude, radiusKm, page, pageSize),
             cancellationToken));
 
@@ -47,13 +49,13 @@ public sealed class PlayRequestsController(IPlayRequestService playRequestServic
         return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
     }
 
-    /// <summary>Gets a matching request or one owned by the caller.</summary>
+    /// <summary>Gets a matching request or one owned by the caller; a guest gets any open or full request.</summary>
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     [ProducesResponseType<PlayRequestResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PlayRequestResponse>> Get(Guid id, CancellationToken cancellationToken) =>
-        await playRequestService.GetAsync(id, User.GetUserId(), cancellationToken);
+        await playRequestService.GetAsync(id, User.FindUserId(), cancellationToken);
 
     /// <summary>Lists requests created by the caller, including historical statuses.</summary>
     [HttpGet("me")]

@@ -74,4 +74,10 @@ public sealed record BookingResponse(
 /// </summary>
 public sealed record CreateBookingRequest(Guid? CourtUnitId, string? StartsAt, string? EndsAt);
 
+/// <summary>
+/// Several bookings of one venue, created together or not at all (at most
+/// <see cref="BookingService.MaxBatchSize"/>).
+/// </summary>
+public sealed record CreateBookingsRequest(IReadOnlyList<CreateBookingRequest?>? Items);
+
 public sealed record CancelBookingRequest(string? Reason);

@@ -32,6 +32,22 @@ public sealed class BookingsController(BookingService bookingService) : Controll
         return CreatedAtAction(nameof(Get), new { id = booking.Id }, booking);
     }
 
+    /// <summary>
+    /// Creates several Pending bookings of one venue at once (for example the same court on several days), all
+    /// or nothing: if any of them is invalid (400) or already booked (409), none is created.
+    /// </summary>
+    [HttpPost("batch")]
+    [ProducesResponseType<IReadOnlyList<BookingResponse>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateMany(CreateBookingsRequest request, CancellationToken cancellationToken)
+    {
+        var bookings = await bookingService.CreateManyAsync(User.GetUserId(), request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, bookings);
+    }
+
     [HttpGet("me")]
     [ProducesResponseType<IReadOnlyList<BookingResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

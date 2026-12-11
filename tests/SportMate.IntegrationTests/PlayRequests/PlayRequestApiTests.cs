@@ -16,14 +16,62 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
     private static readonly Guid Tennis = SportSeed.Sports.Single(sport => sport.Slug == "tennis").Id;
 
     [Fact]
-    public async Task Endpoints_RequireAuthentication()
+    public async Task ChangesAndPersonalListsRequireAuthentication()
     {
         using var client = factory.CreateClient();
-        using var list = await client.GetAsync(BasePath);
+        var id = Guid.NewGuid();
         using var create = await AuthApi.PostAsync(client, BasePath, ValidBody());
+        using var mine = await client.GetAsync($"{BasePath}/me");
+        using var participations = await client.GetAsync($"{BasePath}/me/participations");
+        using var join = await client.PostAsync($"{BasePath}/{id}/participants", null);
+        using var participants = await client.GetAsync($"{BasePath}/{id}/participants");
 
-        Assert.Equal(HttpStatusCode.Unauthorized, list.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, create.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, mine.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, participations.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, join.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, participants.StatusCode);
+    }
+
+    [Fact]
+    public async Task Guest_SeesEveryOpenRequestWithoutSkillMatching_AndNoPrivateFields()
+    {
+        using var client = factory.CreateClient();
+        var host = await AuthApi.RegisterAndLoginAsync(client);
+        await SetSportProfileAsync(client, host.AccessToken, Tennis, "expert");
+        var body = ValidBody(min: "advanced", max: "expert");
+        body["latitude"] = 21.028511m;
+        body["longitude"] = 105.804817m;
+        var request = await CreateRequestAsync(client, host.AccessToken, body);
+        var window = Uri.EscapeDataString(request.StartsAtUtc.ToString("O"));
+
+        using var list = await client.GetAsync($"{BasePath}?starts_from_utc={window}&starts_to_utc={window}&page_size=50");
+        using var detail = await client.GetAsync($"{BasePath}/{request.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var match = Assert.Single((await ReadPageAsync(list)).Items, item => item.Id == request.Id);
+        Assert.Equal("expert", match.Host.SkillLevel);
+        Assert.Null(match.MyParticipantStatus);
+        Assert.Empty(match.Participants);
+        var bodyText = await detail.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(host.User.Email, bodyText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("latitude", bodyText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Guest_CannotSeeACancelledRequest()
+    {
+        using var client = factory.CreateClient();
+        var host = await AuthApi.RegisterAndLoginAsync(client);
+        await SetSportProfileAsync(client, host.AccessToken, Tennis, "expert");
+        var request = await CreateRequestAsync(client, host.AccessToken, ValidBody());
+        using var cancel = await PostAuthorizedAsync(client, host.AccessToken, $"{BasePath}/{request.Id}/cancel");
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+
+        using var detail = await client.GetAsync($"{BasePath}/{request.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, detail.StatusCode);
     }
 
     [Theory]

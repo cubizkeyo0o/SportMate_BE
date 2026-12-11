@@ -17,6 +17,18 @@ internal sealed class ValidationErrors
         messages.Add(message);
     }
 
+    /// <summary>Adds every error of <paramref name="other"/>, each field name prefixed with <paramref name="prefix"/>.</summary>
+    public void Merge(string prefix, ValidationErrors other)
+    {
+        foreach (var (field, messages) in other.errors)
+        {
+            foreach (var message in messages)
+            {
+                Add(prefix + field, message);
+            }
+        }
+    }
+
     public void ThrowIfAny()
     {
         if (errors.Count > 0)

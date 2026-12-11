@@ -24,7 +24,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
     // ---- authentication ----
 
     [Fact]
-    public async Task Endpoints_WithoutToken_Return401()
+    public async Task Endpoints_AreOpenToGuests()
     {
         using var client = factory.CreateClient();
         var court = await BookingApi.ArrangeCourtAsync(factory, client);
@@ -32,7 +32,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         foreach (var path in new[] { ListPath, PathOf(court.Court.Id), $"{PathOf(court.Court.Id)}/units", $"{PathOf(court.Court.Id)}/operating-hours" })
         {
             using var response = await client.GetAsync(path);
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
     }
 

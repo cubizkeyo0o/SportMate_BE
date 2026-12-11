@@ -13,13 +13,13 @@ public sealed class SportsTests(SportMateApiFactory factory) : IClassFixture<Spo
     private const string Path = "/api/v1/sports";
 
     [Fact]
-    public async Task List_WithoutToken_Returns401()
+    public async Task List_IsOpenToGuests()
     {
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(Path);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Theory]

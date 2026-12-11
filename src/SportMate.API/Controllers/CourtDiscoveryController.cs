@@ -5,11 +5,11 @@ using SportMate.Application.Courts;
 namespace SportMate.API.Controllers;
 
 /// <summary>
-/// Read-only court discovery for any authenticated user. Only Active courts are visible; inactive or unknown
+/// Read-only court discovery, open to guests (no sign-in) and every signed-in user. Only Active courts are visible; inactive or unknown
 /// courts are 404. Court management reads stay under <c>/api/v1/courts</c> with their own permissions.
 /// </summary>
 [ApiController]
-[Authorize]
+[AllowAnonymous]
 [Route("api/v1/discovery/courts")]
 [Produces("application/json")]
 public sealed class CourtDiscoveryController(
@@ -20,7 +20,6 @@ public sealed class CourtDiscoveryController(
     /// <param name="cancellationToken">Cancels the request.</param>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<DiscoveredCourtResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<DiscoveredCourtResponse>>> List(
         [FromQuery(Name = "sport_id")] Guid? sportId,
         CancellationToken cancellationToken) =>
@@ -28,7 +27,6 @@ public sealed class CourtDiscoveryController(
 
     [HttpGet("{courtId:guid}")]
     [ProducesResponseType<DiscoveredCourtResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<DiscoveredCourtResponse>> Get(Guid courtId, CancellationToken cancellationToken) =>
         await discoveryService.GetAsync(courtId, cancellationToken);
@@ -38,7 +36,6 @@ public sealed class CourtDiscoveryController(
     /// </summary>
     [HttpGet("{courtId:guid}/units")]
     [ProducesResponseType<IReadOnlyList<DiscoveredCourtUnitResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<DiscoveredCourtUnitResponse>>> ListUnits(
         Guid courtId,
@@ -56,7 +53,6 @@ public sealed class CourtDiscoveryController(
     [HttpGet("{courtId:guid}/availability")]
     [ProducesResponseType<CourtAvailabilityResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CourtAvailabilityResponse>> Availability(
         Guid courtId,
@@ -67,7 +63,6 @@ public sealed class CourtDiscoveryController(
 
     [HttpGet("{courtId:guid}/operating-hours")]
     [ProducesResponseType<IReadOnlyList<DiscoveredOperatingHourResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<DiscoveredOperatingHourResponse>>> ListOperatingHours(
         Guid courtId,

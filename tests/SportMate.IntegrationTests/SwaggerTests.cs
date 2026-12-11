@@ -37,6 +37,7 @@ public sealed class SwaggerTests(SportMateApiFactory factory) : IClassFixture<Sp
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/operating-hours/{id}", "put"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/operating-hours/{id}", "delete"));
         Assert.True(RequiresBearer(paths, "/api/v1/bookings", "post"));
+        Assert.True(RequiresBearer(paths, "/api/v1/bookings/batch", "post"));
         Assert.True(RequiresBearer(paths, "/api/v1/bookings/me", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/bookings/{id}", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/bookings/{id}/pay", "post"));
@@ -44,20 +45,12 @@ public sealed class SwaggerTests(SportMateApiFactory factory) : IClassFixture<Sp
         Assert.True(RequiresBearer(paths, "/api/v1/bookings/{id}/complete", "post"));
         Assert.True(RequiresBearer(paths, "/api/v1/bookings/{id}/no-show", "post"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/bookings", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/units", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/availability", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units/{courtUnitId}/price-periods", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/courts/{courtId}/units/{courtUnitId}/price-periods/{id}", "put"));
-        Assert.True(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/operating-hours", "get"));
-        Assert.True(RequiresBearer(paths, "/api/v1/sports", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/users/me/sports", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/users/me/sports/{sportId}", "put"));
         Assert.True(RequiresBearer(paths, "/api/v1/users/me/sports/{sportId}", "delete"));
-        Assert.True(RequiresBearer(paths, "/api/v1/play-requests", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/play-requests", "post"));
-        Assert.True(RequiresBearer(paths, "/api/v1/play-requests/{id}", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/play-requests/{id}", "put"));
         Assert.True(RequiresBearer(paths, "/api/v1/play-requests/me", "get"));
         Assert.True(RequiresBearer(paths, "/api/v1/play-requests/me/participations", "get"));
@@ -71,6 +64,14 @@ public sealed class SwaggerTests(SportMateApiFactory factory) : IClassFixture<Sp
         Assert.False(RequiresBearer(paths, "/api/v1/auth/login", "post"));
         Assert.False(RequiresBearer(paths, "/api/v1/auth/register", "post"));
         Assert.False(RequiresBearer(paths, "/api/v1/auth/refresh", "post"));
+        Assert.False(RequiresBearer(paths, "/api/v1/play-requests/{id}", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/play-requests", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/sports", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/operating-hours", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/availability", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}/units", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/discovery/courts/{courtId}", "get"));
+        Assert.False(RequiresBearer(paths, "/api/v1/discovery/courts", "get"));
     }
 
     private static bool RequiresBearer(JsonElement paths, string path, string method) =>

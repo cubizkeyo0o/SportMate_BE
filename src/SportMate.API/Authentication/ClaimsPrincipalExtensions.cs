@@ -13,6 +13,10 @@ public static class ClaimsPrincipalExtensions
             ? userId
             : throw new AuthenticationFailedException("The access token does not identify a user.");
 
+    /// <summary>The caller's user id, or null for an anonymous caller (endpoints open to guests).</summary>
+    public static Guid? FindUserId(this ClaimsPrincipal principal) =>
+        principal.Identity?.IsAuthenticated == true ? principal.GetUserId() : null;
+
     /// <summary>
     /// The caller's current role. <see cref="CurrentUserJwtBearerEvents"/> replaces the token's role claim
     /// with the database value, so this is never a stale or client-chosen role.

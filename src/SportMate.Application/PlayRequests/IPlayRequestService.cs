@@ -4,9 +4,9 @@ namespace SportMate.Application.PlayRequests;
 
 public interface IPlayRequestService
 {
-    Task<PlayRequestPageResponse> DiscoverAsync(Guid userId, PlayRequestQuery query, CancellationToken cancellationToken);
+    Task<PlayRequestPageResponse> DiscoverAsync(Guid? userId, PlayRequestQuery query, CancellationToken cancellationToken);
 
-    Task<PlayRequestResponse> GetAsync(Guid playRequestId, Guid userId, CancellationToken cancellationToken);
+    Task<PlayRequestResponse> GetAsync(Guid playRequestId, Guid? userId, CancellationToken cancellationToken);
 
     Task<PlayRequestPageResponse> ListMineAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken);
 

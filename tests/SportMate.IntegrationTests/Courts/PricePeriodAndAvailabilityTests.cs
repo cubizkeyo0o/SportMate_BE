@@ -301,7 +301,7 @@ public sealed class PricePeriodAndAvailabilityTests(SportMateApiFactory factory)
     }
 
     [Fact]
-    public async Task Availability_UnknownSportOrVenue_Returns404_AndRequiresLogin()
+    public async Task Availability_UnknownSportOrVenue_Returns404_AndIsOpenToGuests()
     {
         using var client = factory.CreateClient();
         var court = await ArrangeCourtAsync(factory, client);
@@ -315,7 +315,7 @@ public sealed class PricePeriodAndAvailabilityTests(SportMateApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NotFound, unknownSport.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknownVenue.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, anonymous.StatusCode);
     }
 
     private static async Task<GridDto> GetAvailabilityAsync(HttpClient client, string token, Guid courtId, Guid sportId, DateOnly date)

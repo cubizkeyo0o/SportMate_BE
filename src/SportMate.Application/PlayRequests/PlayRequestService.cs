@@ -14,8 +14,12 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
     private const double MaximumRadiusKm = 100;
     private const double EarthRadiusKm = 6371.0088;
 
+    /// <summary>
+    /// Open and full requests of active sports. A signed-in player sees those matching their sport profile;
+    /// a guest (null <paramref name="userId"/>) sees every one, without skill matching (section 12.3).
+    /// </summary>
     public async Task<PlayRequestPageResponse> DiscoverAsync(
-        Guid userId,
+        Guid? userId,
         PlayRequestQuery query,
         CancellationToken cancellationToken)
     {
@@ -25,17 +29,22 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         var matchingProfile = db.UserSportProfiles.AsNoTracking()
             .Where(profile => profile.UserId == userId);
 
-        // Match the viewer's current profile and the host's inclusive optional skill bounds.
         var requests = db.PlayRequests.AsNoTracking()
             .Include(playRequest => playRequest.Sport)
             .Include(playRequest => playRequest.Creator)
             .Where(playRequest =>
                 (playRequest.Status == PlayRequestStatus.Open || playRequest.Status == PlayRequestStatus.Full)
-                && playRequest.Sport.IsActive
-                && matchingProfile.Any(profile =>
+                && playRequest.Sport.IsActive);
+
+        if (userId is not null)
+        {
+            // Match the viewer's current profile and the host's inclusive optional skill bounds.
+            requests = requests.Where(playRequest =>
+                matchingProfile.Any(profile =>
                     profile.SportId == playRequest.SportId
                     && (!playRequest.MinSkillLevel.HasValue || profile.SkillLevel >= playRequest.MinSkillLevel.Value)
                     && (!playRequest.MaxSkillLevel.HasValue || profile.SkillLevel <= playRequest.MaxSkillLevel.Value)));
+        }
 
         if (query.SportId is { } sportId)
         {
@@ -92,13 +101,20 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
             totalCount);
     }
 
+    /// <summary>
+    /// A request the caller hosts or can discover. A guest (null <paramref name="userId"/>) can get any open or
+    /// full request of an active sport.
+    /// </summary>
     public async Task<PlayRequestResponse> GetAsync(
         Guid playRequestId,
-        Guid userId,
+        Guid? userId,
         CancellationToken cancellationToken)
     {
         var request = await LoadRequestAsync(playRequestId, cancellationToken);
-        if (request.CreatorId != userId && !await CanDiscoverAsync(request, userId, cancellationToken))
+        var visible = userId is { } viewerId
+            ? request.CreatorId == viewerId || await CanDiscoverAsync(request, viewerId, cancellationToken)
+            : IsDiscoverable(request);
+        if (!visible)
         {
             throw RequestNotFound();
         }
@@ -460,9 +476,12 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
             .FirstOrDefaultAsync(playRequest => playRequest.Id == playRequestId, cancellationToken)
         ?? throw RequestNotFound();
 
+    private static bool IsDiscoverable(PlayRequest playRequest) =>
+        playRequest.Status is (PlayRequestStatus.Open or PlayRequestStatus.Full) && playRequest.Sport.IsActive;
+
     private async Task<bool> CanDiscoverAsync(PlayRequest playRequest, Guid userId, CancellationToken cancellationToken)
     {
-        if (playRequest.Status is not (PlayRequestStatus.Open or PlayRequestStatus.Full) || !playRequest.Sport.IsActive)
+        if (!IsDiscoverable(playRequest))
         {
             return false;
         }
@@ -513,7 +532,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
 
     private async Task<IReadOnlyList<PlayRequestResponse>> BuildResponsesAsync(
         IReadOnlyList<PlayRequest> requests,
-        Guid viewerId,
+        Guid? viewerId,
         CancellationToken cancellationToken)
     {
         if (requests.Count == 0)
