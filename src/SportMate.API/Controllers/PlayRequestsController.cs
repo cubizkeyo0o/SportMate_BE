@@ -13,7 +13,8 @@ namespace SportMate.API.Controllers;
 public sealed class PlayRequestsController(IPlayRequestService playRequestService) : ControllerBase
 {
     /// <summary>
-    /// Lists open and full requests: those matching the caller's sport profile, or every one for a guest.
+    /// Lists open and full requests of every active sport. For a signed-in caller each item says whether they may
+    /// join (my_join_eligibility).
     /// </summary>
     [HttpGet]
     [AllowAnonymous]
@@ -49,7 +50,7 @@ public sealed class PlayRequestsController(IPlayRequestService playRequestServic
         return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
     }
 
-    /// <summary>Gets a matching request or one owned by the caller; a guest gets any open or full request.</summary>
+    /// <summary>Gets any open or full request, or one owned by the caller.</summary>
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
     [ProducesResponseType<PlayRequestResponse>(StatusCodes.Status200OK)]

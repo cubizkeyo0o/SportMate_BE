@@ -15,8 +15,8 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
     private const double EarthRadiusKm = 6371.0088;
 
     /// <summary>
-    /// Open and full requests of active sports. A signed-in player sees those matching their sport profile;
-    /// a guest (null <paramref name="userId"/>) sees every one, without skill matching (section 12.3).
+    /// Open and full requests of active sports, for every sport and skill level, to guests and players alike
+    /// (section 12.3). Joining still needs a matching sport profile; each item says whether the viewer may join.
     /// </summary>
     public async Task<PlayRequestPageResponse> DiscoverAsync(
         Guid? userId,
@@ -26,25 +26,12 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         var page = ValidatePage(query.Page, query.PageSize);
         ValidateDiscoveryFilters(query);
 
-        var matchingProfile = db.UserSportProfiles.AsNoTracking()
-            .Where(profile => profile.UserId == userId);
-
         var requests = db.PlayRequests.AsNoTracking()
             .Include(playRequest => playRequest.Sport)
             .Include(playRequest => playRequest.Creator)
             .Where(playRequest =>
                 (playRequest.Status == PlayRequestStatus.Open || playRequest.Status == PlayRequestStatus.Full)
                 && playRequest.Sport.IsActive);
-
-        if (userId is not null)
-        {
-            // Match the viewer's current profile and the host's inclusive optional skill bounds.
-            requests = requests.Where(playRequest =>
-                matchingProfile.Any(profile =>
-                    profile.SportId == playRequest.SportId
-                    && (!playRequest.MinSkillLevel.HasValue || profile.SkillLevel >= playRequest.MinSkillLevel.Value)
-                    && (!playRequest.MaxSkillLevel.HasValue || profile.SkillLevel <= playRequest.MaxSkillLevel.Value)));
-        }
 
         if (query.SportId is { } sportId)
         {
@@ -101,10 +88,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
             totalCount);
     }
 
-    /// <summary>
-    /// A request the caller hosts or can discover. A guest (null <paramref name="userId"/>) can get any open or
-    /// full request of an active sport.
-    /// </summary>
+    /// <summary>A request the caller hosts, or any open or full request of an active sport.</summary>
     public async Task<PlayRequestResponse> GetAsync(
         Guid playRequestId,
         Guid? userId,
@@ -112,7 +96,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
     {
         var request = await LoadRequestAsync(playRequestId, cancellationToken);
         var visible = userId is { } viewerId
-            ? request.CreatorId == viewerId || await CanDiscoverAsync(request, viewerId, cancellationToken)
+            ? request.CreatorId == viewerId || IsDiscoverable(request)
             : IsDiscoverable(request);
         if (!visible)
         {
@@ -283,9 +267,25 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         var locked = await LockRequestAsync(playRequestId, cancellationToken);
         await using var transaction = locked.Transaction;
         var playRequest = locked.Request;
-        if (!await CanDiscoverAsync(playRequest, userId, cancellationToken))
+        if (!IsDiscoverable(playRequest))
         {
             throw RequestNotFound();
+        }
+
+        if (playRequest.CreatorId != userId)
+        {
+            var profile = await db.UserSportProfiles.AsNoTracking()
+                .FirstOrDefaultAsync(
+                    candidate => candidate.UserId == userId && candidate.SportId == playRequest.SportId,
+                    cancellationToken);
+            switch (Eligibility(playRequest, profile?.SkillLevel))
+            {
+                case JoinEligibility.NoSportProfile:
+                    throw new ConflictException(
+                        $"Add {playRequest.Sport.Name} to your sport profile before asking to join.");
+                case JoinEligibility.SkillOutOfRange:
+                    throw new ConflictException("Your skill level is outside the range this request is looking for.");
+            }
         }
 
         if (playRequest.Status != PlayRequestStatus.Open)
@@ -479,19 +479,17 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
     private static bool IsDiscoverable(PlayRequest playRequest) =>
         playRequest.Status is (PlayRequestStatus.Open or PlayRequestStatus.Full) && playRequest.Sport.IsActive;
 
-    private async Task<bool> CanDiscoverAsync(PlayRequest playRequest, Guid userId, CancellationToken cancellationToken)
+    /// <summary>Section 12.1: a profile for the request's sport with a level in its inclusive optional range.</summary>
+    private static JoinEligibility Eligibility(PlayRequest playRequest, SkillLevel? viewerLevel)
     {
-        if (!IsDiscoverable(playRequest))
+        if (viewerLevel is not { } level)
         {
-            return false;
+            return JoinEligibility.NoSportProfile;
         }
 
-        return await db.UserSportProfiles.AsNoTracking().AnyAsync(profile =>
-            profile.UserId == userId
-            && profile.SportId == playRequest.SportId
-            && (!playRequest.MinSkillLevel.HasValue || profile.SkillLevel >= playRequest.MinSkillLevel.Value)
-            && (!playRequest.MaxSkillLevel.HasValue || profile.SkillLevel <= playRequest.MaxSkillLevel.Value),
-            cancellationToken);
+        var inRange = (!playRequest.MinSkillLevel.HasValue || level >= playRequest.MinSkillLevel.Value)
+            && (!playRequest.MaxSkillLevel.HasValue || level <= playRequest.MaxSkillLevel.Value);
+        return inRange ? JoinEligibility.Eligible : JoinEligibility.SkillOutOfRange;
     }
 
     private async Task EnsureActiveSportAsync(Guid sportId, CancellationToken cancellationToken)
@@ -543,8 +541,9 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         var requestIds = requests.Select(request => request.Id).ToList();
         var creatorIds = requests.Select(request => request.CreatorId).Distinct().ToList();
         var sportIds = requests.Select(request => request.SportId).Distinct().ToList();
+        var profileUserIds = viewerId is { } viewer ? creatorIds.Append(viewer).Distinct().ToList() : creatorIds;
         var skillProfiles = await db.UserSportProfiles.AsNoTracking()
-            .Where(profile => creatorIds.Contains(profile.UserId) && sportIds.Contains(profile.SportId))
+            .Where(profile => profileUserIds.Contains(profile.UserId) && sportIds.Contains(profile.SportId))
             .ToDictionaryAsync(profile => (profile.UserId, profile.SportId), profile => (SkillLevel?)profile.SkillLevel, cancellationToken);
         var participants = await db.PlayRequestParticipants.AsNoTracking()
             .Where(participant => requestIds.Contains(participant.PlayRequestId))
@@ -580,6 +579,9 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
                 request.Creator.DisplayName,
                 skillProfiles.GetValueOrDefault((request.CreatorId, request.SportId))),
             myStatuses.GetValueOrDefault(request.Id),
+            viewerId is { } viewerUserId && request.CreatorId != viewerUserId
+                ? Eligibility(request, skillProfiles.GetValueOrDefault((viewerUserId, request.SportId)))
+                : null,
             visibleParticipants.GetValueOrDefault(request.Id, []),
             request.CreatorId == viewerId ? request.Latitude : null,
             request.CreatorId == viewerId ? request.Longitude : null,

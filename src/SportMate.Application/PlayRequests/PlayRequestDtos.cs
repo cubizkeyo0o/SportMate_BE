@@ -31,7 +31,7 @@ public sealed record UpdatePlayRequestRequest(
     SkillLevel? MaxSkillLevel,
     string? LocationName);
 
-/// <summary>Filters eligible open and full requests. Radius searches require all three location fields.</summary>
+/// <summary>Filters discoverable open and full requests. Radius searches require all three location fields.</summary>
 public sealed record PlayRequestQuery(
     Guid? SportId,
     DateTimeOffset? StartsFromUtc,
@@ -71,13 +71,25 @@ public sealed record PlayRequestResponse(
     PlayRequestStatus Status,
     PlayRequestHostResponse Host,
     ParticipantStatus? MyParticipantStatus,
+    JoinEligibility? MyJoinEligibility,
     IReadOnlyList<PlayRequestParticipantResponse> Participants,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Latitude,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Longitude,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc);
 
-/// <summary>A page of matching requests.</summary>
+/// <summary>
+/// Whether the signed-in viewer may ask to join a request (section 12.1): they need a sport profile for its sport
+/// with a skill level in its range. Not given to guests or to the host.
+/// </summary>
+public enum JoinEligibility
+{
+    Eligible,
+    NoSportProfile,
+    SkillOutOfRange
+}
+
+/// <summary>A page of discoverable requests.</summary>
 public sealed record PlayRequestPageResponse(
     IReadOnlyList<PlayRequestResponse> Items,
     int Page,

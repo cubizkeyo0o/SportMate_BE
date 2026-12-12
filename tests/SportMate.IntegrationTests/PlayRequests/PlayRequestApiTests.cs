@@ -112,7 +112,7 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task Discovery_MatchesInclusiveSkillBoundsAndHidesPrivateFields()
+    public async Task Discovery_ShowsEveryRequest_WithJoinEligibilityFromInclusiveSkillBounds_AndHidesPrivateFields()
     {
         using var client = factory.CreateClient();
         var host = await AuthApi.RegisterAndLoginAsync(client);
@@ -127,13 +127,24 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         var request = await CreateRequestAsync(client, host.AccessToken, body);
 
         using var discovery = await GetAuthorizedAsync(client, eligible.AccessToken, BasePath);
-        using var hidden = await GetAuthorizedAsync(client, tooAdvanced.AccessToken, $"{BasePath}/{request.Id}");
+        using var outOfRange = await GetAuthorizedAsync(client, tooAdvanced.AccessToken, BasePath);
+        using var outOfRangeDetail = await GetAuthorizedAsync(client, tooAdvanced.AccessToken, $"{BasePath}/{request.Id}");
+        using var hostView = await GetAuthorizedAsync(client, host.AccessToken, $"{BasePath}/{request.Id}");
         Assert.Equal(HttpStatusCode.OK, discovery.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         var page = await ReadPageAsync(discovery);
         var match = Assert.Single(page.Items, item => item.Id == request.Id);
         Assert.Equal(0, match.AcceptedCount);
         Assert.Equal("expert", match.Host.SkillLevel);
+        Assert.Equal("eligible", match.MyJoinEligibility);
+        var listed = Assert.Single((await ReadPageAsync(outOfRange)).Items, item => item.Id == request.Id);
+        Assert.Equal("skill_out_of_range", listed.MyJoinEligibility);
+        Assert.Equal(HttpStatusCode.OK, outOfRangeDetail.StatusCode);
+        Assert.Equal("skill_out_of_range", (await ReadAsync(outOfRangeDetail)).MyJoinEligibility);
+        Assert.Null((await ReadAsync(hostView)).MyJoinEligibility);
+
+        using var rejectedJoin = await PostAuthorizedAsync(
+            client, tooAdvanced.AccessToken, $"{BasePath}/{request.Id}/participants");
+        Assert.Equal(HttpStatusCode.Conflict, rejectedJoin.StatusCode);
 
         using var json = JsonDocument.Parse(await discovery.Content.ReadAsStringAsync());
         var bodyText = json.RootElement.GetRawText();
@@ -144,7 +155,7 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task PlayerWithoutSportProfile_CannotDiscoverOrJoinRequest()
+    public async Task PlayerWithoutSportProfile_CanDiscoverButNotJoin_UntilTheyAddTheSport()
     {
         using var client = factory.CreateClient();
         var host = await AuthApi.RegisterAndLoginAsync(client);
@@ -152,11 +163,21 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         await SetSportProfileAsync(client, host.AccessToken, Tennis, "intermediate");
         var request = await CreateRequestAsync(client, host.AccessToken, ValidBody());
 
-        using var hidden = await GetAuthorizedAsync(client, player.AccessToken, $"{BasePath}/{request.Id}");
-        using var join = await PostAuthorizedAsync(client, player.AccessToken, $"{BasePath}/{request.Id}/participants");
+        using var discovery = await GetAuthorizedAsync(client, player.AccessToken, $"{BasePath}?sport_id={Tennis}");
+        var listed = Assert.Single((await ReadPageAsync(discovery)).Items, item => item.Id == request.Id);
+        Assert.Equal("no_sport_profile", listed.MyJoinEligibility);
+        using var detail = await GetAuthorizedAsync(client, player.AccessToken, $"{BasePath}/{request.Id}");
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
 
-        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, join.StatusCode);
+        using var join = await PostAuthorizedAsync(client, player.AccessToken, $"{BasePath}/{request.Id}/participants");
+        Assert.Equal(HttpStatusCode.Conflict, join.StatusCode);
+        using (var problem = JsonDocument.Parse(await join.Content.ReadAsStringAsync()))
+        {
+            Assert.Contains("sport profile", problem.RootElement.GetProperty("title").GetString());
+        }
+
+        await SetSportProfileAsync(client, player.AccessToken, Tennis, "beginner");
+        await JoinAsync(client, player.AccessToken, request.Id);
     }
 
     [Fact]
@@ -297,9 +318,10 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         await SetSportProfileAsync(client, host.AccessToken, Tennis, "intermediate");
         await SetSportProfileAsync(client, viewer.AccessToken, Tennis, "intermediate");
 
+        // Coordinates no other test uses: discovery lists every player's requests, not only matching ones.
         var firstBody = ValidBody();
-        firstBody["latitude"] = 21.028511m;
-        firstBody["longitude"] = 105.804817m;
+        firstBody["latitude"] = 1.352083m;
+        firstBody["longitude"] = 103.819836m;
         var first = await CreateRequestAsync(client, host.AccessToken, firstBody);
         var secondBody = ValidBody();
         secondBody["latitude"] = 10.823099m;
@@ -308,7 +330,7 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
 
         var filter = $"?sport_id={Tennis}&starts_from_utc={Uri.EscapeDataString(first.StartsAtUtc.AddMinutes(-1).ToString("O"))}"
             + $"&starts_to_utc={Uri.EscapeDataString(first.StartsAtUtc.AddMinutes(1).ToString("O"))}"
-            + "&latitude=21.028511&longitude=105.804817&radius_km=5&page=1&page_size=1";
+            + "&latitude=1.352083&longitude=103.819836&radius_km=5&page=1&page_size=1";
         using var response = await GetAuthorizedAsync(client, viewer.AccessToken, BasePath + filter);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await ReadPageAsync(response);
@@ -450,6 +472,7 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         string Status,
         HostDto Host,
         string? MyParticipantStatus,
+        string? MyJoinEligibility,
         List<ParticipantDto> Participants,
         decimal? Latitude,
         decimal? Longitude,
