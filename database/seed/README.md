@@ -4,8 +4,9 @@ Two independent scripts fill a **local development** database. Neither is a migr
 
 - [`dev-sample-data.sql`](#dev-sample-datasql): accounts for every role (all can log in), sport profiles, venues (courts) with several court units, bookings and play requests. Start here.
 - [`dev-court-discovery.sql`](#dev-court-discoverysql): edge cases for court discovery (a court with no court units, one with no hours, an inactive court).
+- [`dev-venue-photos.sql`](#dev-venue-photossql): 13 more venues, and photos for them and for the active venues of the two scripts above (20 venues with photos). Run it after `dev-sample-data.sql`.
 
-Both are run the same way (see [Running a script](#running-a-script)) and can be run in either order, as often as you like.
+They are all run the same way (see [Running a script](#running-a-script)) and can be run in either order, as often as you like.
 
 ## dev-sample-data.sql
 
@@ -105,6 +106,17 @@ Safe to run as often as you like; it never creates duplicates:
 
 To remove the seed data again, deactivate the seed courts (set `status = 2`) rather than deleting them, like any other court.
 
+## dev-venue-photos.sql
+
+Adds venues and photos so the venue list, venue details and the slot grid can be tried with real-looking pictures.
+
+- **13 venues** owned by Minh (`owner.minh@sportmate.local`) or Lan (`owner.lan@sportmate.local`), so their photos can be managed in the app: Tan Binh Badminton Club, Binh Thanh Futsal, District 3 Tennis Garden, Thu Duc Pickleball Park, Go Vap Basketball Court, District 10 Table Tennis Room, Phu My Hung Sports Club, Tan Phu Volleyball Hall (Ho Chi Minh City); Cau Giay Futsal Arena, Dong Da Badminton Center, Long Bien Tennis Club, Hai Ba Trung Multi-sport (Hanoi); Son Tra Pickleball (Da Nang). Each has 2–4 court units and is open every day (06:00–22:00, some 05:30 or until 23:00). Names are made up; the streets are real, the house numbers are not.
+- **Photos**: 2–3 photos of each new venue and one of each of its court units, plus photos of the active venues of `dev-sample-data.sql` (Thao Dien, Phu Nhuan, Ba Dinh, Tay Ho, My Khe) and `dev-court-discovery.sql` (Tennis Center, Badminton Arena) and their court units. A venue's first photo is its cover. Community Court and Training Court keep no photos, to try the empty state.
+
+The photos are **stock photos from [Pexels](https://www.pexels.com/)**, free to use under the [Pexels licence](https://www.pexels.com/license/). They are linked from the Pexels image CDN (`images.pexels.com`), not copied into SportMate, so the app needs internet access to show them; each row's `credit` names its Pexels page. They show the kind of court, not the venue itself.
+
+Rerunning updates the seed venues, court units, hours and photos in place (fixed ids starting with `5eed0000-0000-4000-802`); photos and videos you add in the app are kept. Photos of venues from the other scripts are skipped if those venues do not exist. It ends by listing the venues that have seed photos, with their number of court units, opening periods and photos.
+
 ## Running a script
 
 Apply the migrations first (backend README), then run a script with the MySQL client that comes with MySQL Server, from the repository root. PowerShell:
@@ -112,6 +124,7 @@ Apply the migrations first (backend README), then run a script with the MySQL cl
 ```powershell
 & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u <user> -p sportmate -e "source backend/database/seed/dev-sample-data.sql"
 & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u <user> -p sportmate -e "source backend/database/seed/dev-court-discovery.sql"
+& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u <user> -p sportmate -e "source backend/database/seed/dev-venue-photos.sql"
 ```
 
 `-p` prompts for the password. Use the same account and database as your `ConnectionStrings:DefaultConnection`.

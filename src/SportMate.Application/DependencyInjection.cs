@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using SportMate.Application.Auth;
 using SportMate.Application.Bookings;
 using SportMate.Application.Courts;
+using SportMate.Application.Media;
 using SportMate.Application.PlayRequests;
 using SportMate.Application.Sports;
 using SportMate.Application.Users;
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<CourtUnitPricePeriodService>();
         services.AddScoped<CourtAvailabilityService>();
         services.AddScoped<CourtDiscoveryService>();
+        services.AddScoped<CourtMediaService>();
         services.AddScoped<SportService>();
         services.AddScoped<UserSportProfileService>();
         services.AddScoped<BookingService>();

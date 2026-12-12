@@ -27,12 +27,16 @@ public class SportMateApiFactory : WebApplicationFactory<Program>
 
     private readonly SqliteConnection connection = new("DataSource=:memory:");
 
+    /// <summary>Uploaded media of this factory's API, removed when the factory is disposed.</summary>
+    public string MediaRoot { get; } = Path.Combine(Path.GetTempPath(), "sportmate-tests-media", Guid.NewGuid().ToString("N"));
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Jwt:SigningKey", SigningKey);
         builder.UseSetting("Jwt:Issuer", Issuer);
         builder.UseSetting("Jwt:Audience", Audience);
+        builder.UseSetting("Media:RootPath", MediaRoot);
 
         builder.ConfigureTestServices(services =>
         {
@@ -143,6 +147,10 @@ public class SportMateApiFactory : WebApplicationFactory<Program>
         if (disposing)
         {
             connection.Dispose();
+            if (Directory.Exists(MediaRoot))
+            {
+                Directory.Delete(MediaRoot, recursive: true);
+            }
         }
     }
 }

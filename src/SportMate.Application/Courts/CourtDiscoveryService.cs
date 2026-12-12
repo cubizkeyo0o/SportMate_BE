@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SportMate.Application.Common;
+using SportMate.Application.Media;
 using SportMate.Application.Sports;
 using SportMate.Domain.Entities;
 using SportMate.Domain.Enums;
@@ -32,14 +33,19 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
             .ThenBy(c => c.Id)
             .ToListAsync(cancellationToken);
 
-        var sports = await SportsOfAsync(db, courts.Select(c => c.Id).ToList(), cancellationToken);
-        return courts.Select(c => ToResponse(c, sports)).ToList();
+        var ids = courts.Select(c => c.Id).ToList();
+        var sports = await SportsOfAsync(db, ids, cancellationToken);
+        var media = await VenueMediaOfAsync(db, ids, cancellationToken);
+        return courts.Select(c => ToResponse(c, sports, media)).ToList();
     }
 
     public async Task<DiscoveredCourtResponse> GetAsync(Guid courtId, CancellationToken cancellationToken)
     {
         var court = await FindActiveAsync(db, courtId, cancellationToken);
-        return ToResponse(court, await SportsOfAsync(db, [court.Id], cancellationToken));
+        return ToResponse(
+            court,
+            await SportsOfAsync(db, [court.Id], cancellationToken),
+            await VenueMediaOfAsync(db, [court.Id], cancellationToken));
     }
 
     /// <summary>
@@ -57,6 +63,15 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
             .Include(cu => cu.PricePeriods)
             .Where(cu => cu.CourtId == courtId && cu.IsActive && cu.Sport.IsActive)
             .ToListAsync(cancellationToken);
+        var unitIds = courtUnits.Select(cu => (Guid?)cu.Id).ToList();
+        var media = (await db.CourtMedia
+                .AsNoTracking()
+                .Where(m => m.CourtId == courtId && unitIds.Contains(m.CourtUnitId))
+                .ToListAsync(cancellationToken))
+            .OrderBy(m => m.SortOrder)
+            .ThenBy(m => m.CreatedAtUtc)
+            .ThenBy(m => m.Id)
+            .ToLookup(m => m.CourtUnitId!.Value, MediaResponse.From);
 
         return courtUnits
             .OrderBy(cu => cu.Name, StringComparer.OrdinalIgnoreCase)
@@ -75,7 +90,8 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
                         CourtOperatingHourInputRules.Format(p.StartsAt),
                         CourtOperatingHourInputRules.Format(p.EndsAt),
                         p.PricePerHour))
-                    .ToList()))
+                    .ToList(),
+                media[cu.Id].ToList()))
             .ToList();
     }
 
@@ -117,7 +133,10 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
             .FirstOrDefaultAsync(c => c.Id == courtId && c.Status == CourtStatus.Active, cancellationToken)
         ?? throw new NotFoundException("Court not found.");
 
-    internal static DiscoveredCourtResponse ToResponse(Court court, ILookup<Guid, SportResponse> sports) =>
+    internal static DiscoveredCourtResponse ToResponse(
+        Court court,
+        ILookup<Guid, SportResponse> sports,
+        ILookup<Guid, MediaResponse> media) =>
         new(
             court.Id,
             court.Name,
@@ -128,7 +147,27 @@ public sealed class CourtDiscoveryService(IApplicationDbContext db)
             court.Longitude,
             court.TimeZoneId,
             court.Status,
-            sports[court.Id].ToList());
+            sports[court.Id].ToList(),
+            media[court.Id].ToList());
+
+    /// <summary>
+    /// The photos and videos of each venue as a whole (not of its court units), in order.
+    /// </summary>
+    internal static async Task<ILookup<Guid, MediaResponse>> VenueMediaOfAsync(
+        IApplicationDbContext db,
+        IReadOnlyCollection<Guid> courtIds,
+        CancellationToken cancellationToken)
+    {
+        var media = await db.CourtMedia
+            .AsNoTracking()
+            .Where(m => courtIds.Contains(m.CourtId) && m.CourtUnitId == null)
+            .ToListAsync(cancellationToken);
+        return media
+            .OrderBy(m => m.SortOrder)
+            .ThenBy(m => m.CreatedAtUtc)
+            .ThenBy(m => m.Id)
+            .ToLookup(m => m.CourtId, MediaResponse.From);
+    }
 
     /// <summary>
     /// Distinct sports of the bookable court units of each venue, by sport name.

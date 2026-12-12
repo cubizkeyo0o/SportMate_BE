@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SportMate.Application;
 using SportMate.Application.Auth;
+using SportMate.Application.Media;
+using SportMate.Infrastructure.Media;
 using SportMate.Infrastructure.Persistence;
 using SportMate.Infrastructure.Security;
 
@@ -22,6 +24,9 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAccessTokenService, JwtAccessTokenService>();
+
+        services.AddOptions<MediaOptions>().BindConfiguration(MediaOptions.SectionName);
+        services.AddSingleton<IMediaStorage, LocalMediaStorage>();
 
         return services;
     }

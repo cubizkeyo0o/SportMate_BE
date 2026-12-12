@@ -95,7 +95,8 @@ public sealed class CourtAvailabilityService(IApplicationDbContext db, TimeProvi
         var sports = await CourtDiscoveryService.SportsOfAsync(db, [court.Id], cancellationToken);
         return new CourtAvailabilityResponse(
             day.ToString(DateFormat, CultureInfo.InvariantCulture),
-            CourtDiscoveryService.ToResponse(court, sports),
+            CourtDiscoveryService.ToResponse(
+                court, sports, await CourtDiscoveryService.VenueMediaOfAsync(db, [court.Id], cancellationToken)),
             new SportResponse(sport.Id, sport.Name, sport.Slug),
             BookingSlots.SlotMinutes,
             units);

@@ -23,6 +23,8 @@ public interface IApplicationDbContext
 
     DbSet<CourtUnitPricePeriod> CourtUnitPricePeriods { get; }
 
+    DbSet<CourtMedia> CourtMedia { get; }
+
     DbSet<Sport> Sports { get; }
 
     DbSet<UserSportProfile> UserSportProfiles { get; }

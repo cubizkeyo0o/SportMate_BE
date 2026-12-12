@@ -17,7 +17,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
     private static readonly Guid Pickleball = SportSeed.Sports.Single(s => s.Slug == "pickleball").Id;
 
     private static readonly string[] CourtFields =
-        ["id", "name", "description", "address", "city", "latitude", "longitude", "time_zone_id", "status", "sports"];
+        ["id", "name", "description", "address", "city", "latitude", "longitude", "time_zone_id", "status", "sports", "media"];
 
     private static string PathOf(Guid courtId) => $"{ListPath}/{courtId}";
 
@@ -256,7 +256,7 @@ public sealed class CourtDiscoveryTests(SportMateApiFactory factory) : IClassFix
         var items = json.RootElement.EnumerateArray().ToList();
         Assert.All(items, item =>
         {
-            AssertExactFields(item, ["id", "name", "sport", "price_per_hour", "currency", "price_periods"]);
+            AssertExactFields(item, ["id", "name", "sport", "price_per_hour", "currency", "price_periods", "media"]);
             AssertExactFields(item.GetProperty("sport"), ["id", "name", "slug"]);
         });
         var tennis = items.Single(i => i.GetProperty("id").GetGuid() == court.TennisCourtUnitId);

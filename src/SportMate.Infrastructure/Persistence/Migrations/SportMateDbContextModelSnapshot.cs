@@ -181,6 +181,75 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtMedia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Caption")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("caption");
+
+                    b.Property<Guid>("CourtId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("court_id");
+
+                    b.Property<Guid?>("CourtUnitId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("court_unit_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Credit")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("credit");
+
+                    b.Property<string>("ExternalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("external_url");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint unsigned")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("storage_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_court_media");
+
+                    b.HasIndex("CourtUnitId")
+                        .HasDatabaseName("ix_court_media_court_unit_id");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_court_media_storage_key");
+
+                    b.HasIndex("CourtId", "CourtUnitId", "SortOrder")
+                        .HasDatabaseName("ix_court_media_court_id_court_unit_id_sort_order");
+
+                    b.ToTable("court_media", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_court_media_kind", "kind IN (1, 2)");
+
+                            t.HasCheckConstraint("ck_court_media_source", "(storage_key IS NULL AND external_url IS NOT NULL) OR (storage_key IS NOT NULL AND external_url IS NULL)");
+
+                            t.HasCheckConstraint("ck_court_media_video_link", "kind = 1 OR external_url IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("SportMate.Domain.Entities.CourtOperatingHour", b =>
                 {
                     b.Property<Guid>("Id")
@@ -778,6 +847,26 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_courts_users_owner_id");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("SportMate.Domain.Entities.CourtMedia", b =>
+                {
+                    b.HasOne("SportMate.Domain.Entities.Court", "Court")
+                        .WithMany()
+                        .HasForeignKey("CourtId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_court_media_courts_court_id");
+
+                    b.HasOne("SportMate.Domain.Entities.CourtUnit", "CourtUnit")
+                        .WithMany()
+                        .HasForeignKey("CourtUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_court_media_court_units_court_unit_id");
+
+                    b.Navigation("Court");
+
+                    b.Navigation("CourtUnit");
                 });
 
             modelBuilder.Entity("SportMate.Domain.Entities.CourtOperatingHour", b =>
