@@ -15,7 +15,8 @@ public sealed record CreatePlayRequestRequest(
     decimal? Longitude,
     SkillLevel? MinSkillLevel,
     SkillLevel? MaxSkillLevel,
-    string? LocationName);
+    string? LocationName,
+    string? Address = null);
 
 /// <summary>Replaces the host-editable fields of a request before anyone has requested to join.</summary>
 public sealed record UpdatePlayRequestRequest(
@@ -29,7 +30,8 @@ public sealed record UpdatePlayRequestRequest(
     decimal? Longitude,
     SkillLevel? MinSkillLevel,
     SkillLevel? MaxSkillLevel,
-    string? LocationName);
+    string? LocationName,
+    string? Address = null);
 
 /// <summary>Filters discoverable open and full requests. Radius searches require all three location fields.</summary>
 public sealed record PlayRequestQuery(
@@ -66,6 +68,7 @@ public sealed record PlayRequestResponse(
     byte SpotsNeeded,
     int AcceptedCount,
     string? LocationName,
+    string? Address,
     SkillLevel? MinSkillLevel,
     SkillLevel? MaxSkillLevel,
     PlayRequestStatus Status,

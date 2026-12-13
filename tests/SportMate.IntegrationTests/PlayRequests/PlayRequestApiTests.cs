@@ -57,6 +57,7 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         var bodyText = await detail.Content.ReadAsStringAsync();
         Assert.DoesNotContain(host.User.Email, bodyText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("latitude", bodyText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("1 Hoang Hoa Tham, Ba Dinh, Hanoi", match.Address);
     }
 
     [Fact]
@@ -283,6 +284,11 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
             UpdateBody(request, title: "Changed"));
         Assert.Equal(HttpStatusCode.Conflict, changeTitle.StatusCode);
 
+        var moved = UpdateBody(request);
+        moved["address"] = "99 Somewhere Else, Hanoi";
+        using var changeAddress = await PutAuthorizedAsync(client, host.AccessToken, $"{BasePath}/{request.Id}", moved);
+        Assert.Equal(HttpStatusCode.Conflict, changeAddress.StatusCode);
+
         using var changeDescription = await PutAuthorizedAsync(client, host.AccessToken, $"{BasePath}/{request.Id}",
             UpdateBody(request, description: "Updated details"));
         Assert.Equal(HttpStatusCode.OK, changeDescription.StatusCode);
@@ -340,6 +346,32 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         Assert.NotEqual(first.Id, second.Id);
     }
 
+    [Fact]
+    public async Task Create_RequiresAnAddress_AndUpdateCanChangeItBeforeAnyoneJoins()
+    {
+        using var client = factory.CreateClient();
+        var host = await AuthApi.RegisterAndLoginAsync(client);
+        await SetSportProfileAsync(client, host.AccessToken, Tennis, "intermediate");
+        var noAddress = ValidBody();
+        noAddress.Remove("address");
+
+        using var rejected = await CreateAsync(client, host.AccessToken, noAddress);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        await AssertValidationErrorAsync(rejected, "address");
+
+        var request = await CreateRequestAsync(client, host.AccessToken, ValidBody());
+        Assert.Equal("1 Hoang Hoa Tham, Ba Dinh, Hanoi", request.Address);
+        var moved = UpdateBody(request);
+        moved["address"] = "  2 Lieu Giai, Ba Dinh, Hanoi  ";
+        using var update = await PutAuthorizedAsync(client, host.AccessToken, $"{BasePath}/{request.Id}", moved);
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+        Assert.Equal("2 Lieu Giai, Ba Dinh, Hanoi", (await ReadAsync(update)).Address);
+
+        moved["address"] = null;
+        using var cleared = await PutAuthorizedAsync(client, host.AccessToken, $"{BasePath}/{request.Id}", moved);
+        Assert.Equal(HttpStatusCode.BadRequest, cleared.StatusCode);
+    }
+
     private static Dictionary<string, object?> ValidBody(
         string? min = "beginner",
         string? max = null,
@@ -358,7 +390,8 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
             ["longitude"] = 105.804817m,
             ["min_skill_level"] = min,
             ["max_skill_level"] = max,
-            ["location_name"] = "Ba Dinh"
+            ["location_name"] = "Ba Dinh",
+            ["address"] = "1 Hoang Hoa Tham, Ba Dinh, Hanoi"
         };
     }
 
@@ -377,7 +410,8 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         ["longitude"] = request.Longitude ?? 105.804817m,
         ["min_skill_level"] = request.MinSkillLevel,
         ["max_skill_level"] = request.MaxSkillLevel,
-        ["location_name"] = request.LocationName
+        ["location_name"] = request.LocationName,
+        ["address"] = request.Address
     };
 
     private static Task<HttpResponseMessage> CreateAsync(HttpClient client, string token, object body) =>
@@ -467,6 +501,7 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
         byte SpotsNeeded,
         int AcceptedCount,
         string? LocationName,
+        string? Address,
         string? MinSkillLevel,
         string? MaxSkillLevel,
         string Status,

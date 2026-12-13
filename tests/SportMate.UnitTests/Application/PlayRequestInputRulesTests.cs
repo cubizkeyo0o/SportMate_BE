@@ -68,9 +68,10 @@ public sealed class PlayRequestInputRulesTests
         var start = new DateTimeOffset(RoundToMinute(now.AddDays(1)), TimeSpan.Zero);
         var exception = Assert.Throws<ValidationException>(() => PlayRequestInputRules.Validate(
             Guid.NewGuid(), "Game", null, start.ToString("O"), start.AddHours(1).ToString("O"), 0, 91, 181,
-            null, null, null, now));
+            null, null, null, "  ", now));
 
         Assert.Contains("spots_needed", exception.Errors.Keys);
+        Assert.Contains("address", exception.Errors.Keys);
         Assert.Contains("latitude", exception.Errors.Keys);
         Assert.Contains("longitude", exception.Errors.Keys);
     }
@@ -88,6 +89,26 @@ public sealed class PlayRequestInputRulesTests
         Assert.Contains("ends_at", exception.Errors.Keys);
     }
 
+    [Fact]
+    public void Validate_RequiresAnAddressOfAtMost300Characters_UnlessOptional()
+    {
+        var now = DateTime.UtcNow;
+        var start = new DateTimeOffset(RoundToMinute(now.AddDays(1)), TimeSpan.Zero).ToString("O");
+        var end = new DateTimeOffset(RoundToMinute(now.AddDays(1).AddHours(1)), TimeSpan.Zero).ToString("O");
+
+        var tooLong = Assert.Throws<ValidationException>(() => PlayRequestInputRules.Validate(
+            Guid.NewGuid(), "Game", null, start, end, 2, 21m, 105m, null, null, null, new string('a', 301), now));
+        Assert.Contains("address", tooLong.Errors.Keys);
+
+        var optional = PlayRequestInputRules.Validate(
+            Guid.NewGuid(), "Game", null, start, end, 2, 21m, 105m, null, null, null, null, now,
+            requireAddress: false);
+        Assert.Null(optional.Address);
+
+        var trimmed = Validate(start, end, null, null, now);
+        Assert.Equal("12 Cong Hoa, Tan Binh, Ho Chi Minh City", trimmed.Address);
+    }
+
     private static PlayRequestInput Validate(
         string start,
         string end,
@@ -96,7 +117,7 @@ public sealed class PlayRequestInputRulesTests
         DateTime now) =>
         PlayRequestInputRules.Validate(
             Guid.NewGuid(), "Game", null, start, end, 2, 21.028511m, 105.804817m,
-            minSkillLevel, maxSkillLevel, null, now);
+            minSkillLevel, maxSkillLevel, null, "12 Cong Hoa, Tan Binh, Ho Chi Minh City", now);
 
     private static DateTime RoundToMinute(DateTime value) =>
         new(value.Ticks - value.Ticks % TimeSpan.TicksPerMinute, value.Kind);

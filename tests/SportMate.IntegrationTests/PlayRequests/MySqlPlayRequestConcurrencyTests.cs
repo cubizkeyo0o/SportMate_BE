@@ -42,7 +42,8 @@ public sealed class MySqlPlayRequestConcurrencyTests(MySqlApiFactory factory)
             longitude = 105.804817m,
             min_skill_level = (string?)null,
             max_skill_level = (string?)null,
-            location_name = (string?)null
+            location_name = (string?)null,
+            address = "1 Hoang Hoa Tham, Ba Dinh, Hanoi"
         };
 
         using var create = await SendAsync(client, HttpMethod.Post, BasePath, host.AccessToken, body);

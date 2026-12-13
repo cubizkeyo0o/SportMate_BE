@@ -167,7 +167,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         var input = PlayRequestInputRules.Validate(
             request.SportId, request.Title, request.Description, request.StartsAt, request.EndsAt,
             request.SpotsNeeded, request.Latitude, request.Longitude, request.MinSkillLevel,
-            request.MaxSkillLevel, request.LocationName, now);
+            request.MaxSkillLevel, request.LocationName, request.Address, now);
         await EnsureActiveSportAsync(input.SportId, cancellationToken);
         var hostProfile = await db.UserSportProfiles.AsNoTracking()
             .FirstOrDefaultAsync(profile => profile.UserId == userId && profile.SportId == input.SportId, cancellationToken);
@@ -180,6 +180,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
             userId, input.SportId, input.Title, input.StartsAtUtc, input.EndsAtUtc,
             input.SpotsNeeded, input.Latitude, input.Longitude, now);
         playRequest.SetDetails(input.Description, input.LocationName, now);
+        playRequest.SetAddress(input.Address, now);
         playRequest.SetSkillRange(input.MinSkillLevel, input.MaxSkillLevel, now);
         db.PlayRequests.Add(playRequest);
         await db.SaveChangesAsync(cancellationToken);
@@ -198,7 +199,8 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         var input = PlayRequestInputRules.Validate(
             request.SportId, request.Title, request.Description, request.StartsAt, request.EndsAt,
             request.SpotsNeeded, request.Latitude, request.Longitude, request.MinSkillLevel,
-            request.MaxSkillLevel, request.LocationName, now, requireFutureStart: false);
+            request.MaxSkillLevel, request.LocationName, request.Address, now, requireFutureStart: false,
+            requireAddress: false);
 
         var locked = await LockRequestAsync(playRequestId, cancellationToken);
         await using var transaction = locked.Transaction;
@@ -207,6 +209,15 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         EnsureEditable(playRequest);
 
         var protectedDetailsChanged = MatchingDetailsChanged(playRequest, input);
+
+        // Requests from before addresses were recorded may keep having none, until their location changes.
+        if (input.Address is null && (playRequest.Address is not null || protectedDetailsChanged))
+        {
+            throw new ValidationException(new Dictionary<string, string[]>
+            {
+                ["address"] = ["Address is required."]
+            });
+        }
         if (protectedDetailsChanged && input.StartsAtUtc <= now)
         {
             throw new ValidationException(new Dictionary<string, string[]>
@@ -231,6 +242,15 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
             playRequest.UpdateMatchingDetails(
                 input.SportId, input.Title, input.StartsAtUtc, input.EndsAtUtc, input.SpotsNeeded,
                 input.Latitude, input.Longitude, input.MinSkillLevel, input.MaxSkillLevel, now);
+        }
+        catch (DomainException exception)
+        {
+            throw new ConflictException(exception.Message);
+        }
+
+        try
+        {
+            playRequest.SetAddress(input.Address, now);
         }
         catch (DomainException exception)
         {
@@ -508,6 +528,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         || playRequest.SpotsNeeded != input.SpotsNeeded
         || playRequest.Latitude != input.Latitude
         || playRequest.Longitude != input.Longitude
+        || playRequest.Address != input.Address
         || playRequest.MinSkillLevel != input.MinSkillLevel
         || playRequest.MaxSkillLevel != input.MaxSkillLevel;
 
@@ -572,6 +593,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
             request.SpotsNeeded,
             acceptedCounts.GetValueOrDefault(request.Id),
             request.LocationName,
+            request.Address,
             request.MinSkillLevel,
             request.MaxSkillLevel,
             request.Status,

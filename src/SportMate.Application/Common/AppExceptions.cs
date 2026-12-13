@@ -28,3 +28,8 @@ public sealed class NotFoundException(string message) : Exception(message);
 /// The request conflicts with existing state. Maps to 409.
 /// </summary>
 public sealed class ConflictException(string message) : Exception(message);
+
+/// <summary>
+/// An outside service the request depends on (such as location search) did not answer. Maps to 503.
+/// </summary>
+public sealed class ServiceUnavailableException(string message) : Exception(message);

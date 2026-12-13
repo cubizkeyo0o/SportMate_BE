@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SportMate.Application;
 using SportMate.Application.Auth;
+using SportMate.Application.Locations;
 using SportMate.Application.Media;
+using SportMate.Infrastructure.Locations;
 using SportMate.Infrastructure.Media;
 using SportMate.Infrastructure.Persistence;
 using SportMate.Infrastructure.Security;
@@ -27,6 +29,12 @@ public static class DependencyInjection
 
         services.AddOptions<MediaOptions>().BindConfiguration(MediaOptions.SectionName);
         services.AddSingleton<IMediaStorage, LocalMediaStorage>();
+
+        // Location search for play requests: OpenStreetMap's Nominatim, and short Google Maps links.
+        services.AddOptions<GeocodingOptions>().BindConfiguration(GeocodingOptions.SectionName);
+        services.AddHttpClient<IGeocoder, NominatimGeocoder>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHttpClient<IMapLinkExpander, GoogleMapsLinkExpander>(client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         return services;
     }

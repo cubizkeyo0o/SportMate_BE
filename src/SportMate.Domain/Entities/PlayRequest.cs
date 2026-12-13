@@ -11,6 +11,7 @@ public sealed class PlayRequest : Entity
     public const int TitleMaxLength = 150;
     public const int DescriptionMaxLength = 1000;
     public const int LocationNameMaxLength = 200;
+    public const int AddressMaxLength = 300;
 
     private PlayRequest()
     {
@@ -73,6 +74,12 @@ public sealed class PlayRequest : Entity
     public SkillLevel? MaxSkillLevel { get; private set; }
 
     public string? LocationName { get; private set; }
+
+    /// <summary>
+    /// The street address of the meeting place, shown to every viewer. Optional only for requests created before
+    /// addresses were recorded.
+    /// </summary>
+    public string? Address { get; private set; }
 
     public decimal Latitude { get; private set; }
 
@@ -140,6 +147,22 @@ public sealed class PlayRequest : Entity
         MinSkillLevel = minSkillLevel;
         MaxSkillLevel = maxSkillLevel;
         UpdatedAtUtc = utcNow;
+    }
+
+    /// <summary>
+    /// Sets the address. Like the coordinates, it is part of the location players match on, so it cannot change
+    /// once anyone has requested to join.
+    /// </summary>
+    public void SetAddress(string? address, DateTime utcNow)
+    {
+        var normalized = Guard.Optional(address, AddressMaxLength, nameof(address));
+        if (Participants.Count > 0 && Address != normalized)
+        {
+            throw new DomainException("The address cannot be changed after a participant has requested to join.");
+        }
+
+        Address = normalized;
+        UpdatedAtUtc = Guard.Utc(utcNow, nameof(utcNow));
     }
 
     public void SetSkillRange(SkillLevel? min, SkillLevel? max, DateTime utcNow)

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using SportMate.Application.Auth;
 using SportMate.Application.Bookings;
 using SportMate.Application.Courts;
+using SportMate.Application.Locations;
 using SportMate.Application.Media;
 using SportMate.Application.PlayRequests;
 using SportMate.Application.Sports;
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<UserSportProfileService>();
         services.AddScoped<BookingService>();
         services.AddScoped<IPlayRequestService, PlayRequestService>();
+        services.AddScoped<LocationService>();
 
         services.AddOptions<BookingOptions>()
             .BindConfiguration(BookingOptions.SectionName)

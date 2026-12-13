@@ -45,6 +45,7 @@ public sealed class ExceptionHandlingMiddleware(
         ForbiddenException => Problem(StatusCodes.Status403Forbidden, exception.Message),
         NotFoundException => Problem(StatusCodes.Status404NotFound, exception.Message),
         ConflictException => Problem(StatusCodes.Status409Conflict, exception.Message),
+        ServiceUnavailableException => Problem(StatusCodes.Status503ServiceUnavailable, exception.Message),
         DomainException => Problem(StatusCodes.Status422UnprocessableEntity, exception.Message),
         _ => Problem(StatusCodes.Status500InternalServerError, "An unexpected error occurred.")
     };

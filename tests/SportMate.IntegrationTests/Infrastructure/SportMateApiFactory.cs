@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using SportMate.Application.Locations;
 using SportMate.Domain.Entities;
 using SportMate.Domain.Enums;
 using SportMate.Infrastructure.Persistence;
@@ -44,6 +45,10 @@ public class SportMateApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<SportMateDbContext>>();
             ConfigureDatabase(services);
             services.AddControllers().AddApplicationPart(typeof(RoleProbeController).Assembly);
+            services.RemoveAll<IGeocoder>();
+            services.RemoveAll<IMapLinkExpander>();
+            services.AddSingleton<IGeocoder, FakeGeocoder>();
+            services.AddSingleton<IMapLinkExpander, FakeMapLinkExpander>();
         });
     }
 

@@ -414,6 +414,11 @@ namespace SportMate.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)")
+                        .HasColumnName("address");
+
                     b.Property<DateTime?>("CancelledAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("cancelled_at_utc");

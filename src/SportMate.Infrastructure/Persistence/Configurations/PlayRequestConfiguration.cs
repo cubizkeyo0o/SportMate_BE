@@ -27,6 +27,7 @@ internal sealed class PlayRequestConfiguration : IEntityTypeConfiguration<PlayRe
         builder.Property(x => x.EndsAtUtc).IsRequired();
         builder.Property(x => x.SpotsNeeded).IsRequired();
         builder.Property(x => x.LocationName).HasMaxLength(PlayRequest.LocationNameMaxLength);
+        builder.Property(x => x.Address).HasMaxLength(PlayRequest.AddressMaxLength);
         builder.Property(x => x.Latitude).HasPrecision(9, 6).IsRequired();
         builder.Property(x => x.Longitude).HasPrecision(9, 6).IsRequired();
         builder.Property(x => x.Status).IsRequired();

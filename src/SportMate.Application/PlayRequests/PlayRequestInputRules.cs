@@ -17,7 +17,8 @@ internal sealed record PlayRequestInput(
     decimal Longitude,
     SkillLevel? MinSkillLevel,
     SkillLevel? MaxSkillLevel,
-    string? LocationName);
+    string? LocationName,
+    string? Address);
 
 internal static partial class PlayRequestInputRules
 {
@@ -35,8 +36,10 @@ internal static partial class PlayRequestInputRules
         SkillLevel? minSkillLevel,
         SkillLevel? maxSkillLevel,
         string? locationName,
+        string? address,
         DateTime utcNow,
-        bool requireFutureStart = true)
+        bool requireFutureStart = true,
+        bool requireAddress = true)
     {
         var errors = new ValidationErrors();
         if (sportId is null || sportId == Guid.Empty)
@@ -47,6 +50,9 @@ internal static partial class PlayRequestInputRules
         var normalizedTitle = Required(title, PlayRequest.TitleMaxLength, "title", "Title", errors);
         var normalizedDescription = Optional(description, PlayRequest.DescriptionMaxLength, "description", "Description", errors);
         var normalizedLocation = Optional(locationName, PlayRequest.LocationNameMaxLength, "location_name", "Location name", errors);
+        var normalizedAddress = requireAddress
+            ? Required(address, PlayRequest.AddressMaxLength, "address", "Address", errors)
+            : Optional(address, PlayRequest.AddressMaxLength, "address", "Address", errors);
 
         var start = UtcTimestamp(startsAt, "starts_at", errors);
         var end = UtcTimestamp(endsAt, "ends_at", errors);
@@ -90,7 +96,8 @@ internal static partial class PlayRequestInputRules
             normalizedLongitude!.Value,
             minSkillLevel,
             maxSkillLevel,
-            normalizedLocation);
+            normalizedLocation,
+            string.IsNullOrEmpty(normalizedAddress) ? null : normalizedAddress);
     }
 
     private static DateTime? UtcTimestamp(string? value, string field, ValidationErrors errors)
