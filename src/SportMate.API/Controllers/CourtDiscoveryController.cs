@@ -17,13 +17,26 @@ public sealed class CourtDiscoveryController(
     CourtAvailabilityService availabilityService) : ControllerBase
 {
     /// <param name="sportId">Optional: only venues with a bookable court unit of this sport.</param>
+    /// <param name="q">Optional: only venues whose name contains this text.</param>
+    /// <param name="date">With starts_at and ends_at: "yyyy-MM-dd", the day in the venue's local time.</param>
+    /// <param name="startsAt">"HH:mm" on the hour or half hour, venue-local.</param>
+    /// <param name="endsAt">"HH:mm" on the hour or half hour, venue-local, after starts_at.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
+    /// <remarks>
+    /// With a day and time only venues where a court unit (of the sport, when given) can still be booked for
+    /// that whole time are listed.
+    /// </remarks>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<DiscoveredCourtResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<IReadOnlyList<DiscoveredCourtResponse>>> List(
         [FromQuery(Name = "sport_id")] Guid? sportId,
+        [FromQuery] string? q,
+        [FromQuery] string? date,
+        [FromQuery(Name = "starts_at")] string? startsAt,
+        [FromQuery(Name = "ends_at")] string? endsAt,
         CancellationToken cancellationToken) =>
-        Ok(await discoveryService.ListAsync(sportId, cancellationToken));
+        Ok(await discoveryService.ListAsync(new CourtSearch(sportId, q, date, startsAt, endsAt), cancellationToken));
 
     [HttpGet("{courtId:guid}")]
     [ProducesResponseType<DiscoveredCourtResponse>(StatusCodes.Status200OK)]

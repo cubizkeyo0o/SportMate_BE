@@ -5,6 +5,19 @@ using SportMate.Domain.Enums;
 namespace SportMate.Application.Courts;
 
 /// <summary>
+/// Filters of the venue list; all optional. <paramref name="Query"/> matches the venue's name.
+/// <paramref name="Date"/> ("yyyy-MM-dd"), <paramref name="StartsAt"/> and <paramref name="EndsAt"/> ("HH:mm", on
+/// the hour or half hour) are the venue's local day and time and go together: only venues with a court unit
+/// (of <paramref name="SportId"/>, when given) that can still be booked for that whole time are listed.
+/// </summary>
+public sealed record CourtSearch(
+    Guid? SportId = null,
+    string? Query = null,
+    string? Date = null,
+    string? StartsAt = null,
+    string? EndsAt = null);
+
+/// <summary>
 /// A venue as shown to any authenticated user browsing courts. Unlike <see cref="CourtResponse"/> it carries
 /// no management fields (owner, timestamps). Discovery only ever returns Active venues.
 /// <paramref name="Sports"/> are the sports of its bookable court units (active court units of active sports),

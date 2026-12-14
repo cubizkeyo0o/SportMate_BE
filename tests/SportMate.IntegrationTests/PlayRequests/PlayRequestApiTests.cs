@@ -156,6 +156,45 @@ public sealed class PlayRequestApiTests(SportMateApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task DiscoverySearch_MatchesPlaceName_Address_OrHostName_IgnoringCase()
+    {
+        using var client = factory.CreateClient();
+        var word = "Kappa" + Guid.NewGuid().ToString("N")[..8];
+        var namedHost = await AuthApi.RegisterAndLoginAsync(client);
+        using (var rename = await client.SendAsync(AuthApi.Authorized(
+                   HttpMethod.Put, "/api/v1/users/me", namedHost.AccessToken, new { display_name = $"Host {word}" })))
+        {
+            Assert.Equal(HttpStatusCode.OK, rename.StatusCode);
+        }
+
+        var otherHost = await AuthApi.RegisterAndLoginAsync(client);
+        foreach (var host in new[] { namedHost, otherHost })
+        {
+            await SetSportProfileAsync(client, host.AccessToken, Tennis, "intermediate");
+        }
+
+        var byHost = await CreateRequestAsync(client, namedHost.AccessToken);
+        var placeBody = ValidBody();
+        placeBody["location_name"] = $"San {word} Arena";
+        var byPlace = await CreateRequestAsync(client, otherHost.AccessToken, placeBody);
+        var addressBody = ValidBody();
+        addressBody["address"] = $"12 {word} Street, Hanoi";
+        var byAddress = await CreateRequestAsync(client, otherHost.AccessToken, addressBody);
+        var unrelated = await CreateRequestAsync(client, otherHost.AccessToken);
+
+        using var response = await client.GetAsync($"{BasePath}?page_size=50&q={word.ToLowerInvariant()}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var ids = (await ReadPageAsync(response)).Items.Select(item => item.Id).ToList();
+        Assert.Equal(
+            new[] { byHost.Id, byPlace.Id, byAddress.Id }.Order(),
+            ids.Order());
+        Assert.DoesNotContain(unrelated.Id, ids);
+
+        using var tooLong = await client.GetAsync($"{BasePath}?q={new string('a', 101)}");
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
+
+    [Fact]
     public async Task PlayerWithoutSportProfile_CanDiscoverButNotJoin_UntilTheyAddTheSport()
     {
         using var client = factory.CreateClient();

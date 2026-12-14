@@ -33,7 +33,10 @@ public sealed record UpdatePlayRequestRequest(
     string? LocationName,
     string? Address = null);
 
-/// <summary>Filters discoverable open and full requests. Radius searches require all three location fields.</summary>
+/// <summary>
+/// Filters discoverable open and full requests. Radius searches require all three location fields.
+/// <paramref name="Search"/> matches the place name, the address or the host's display name.
+/// </summary>
 public sealed record PlayRequestQuery(
     Guid? SportId,
     DateTimeOffset? StartsFromUtc,
@@ -42,7 +45,8 @@ public sealed record PlayRequestQuery(
     decimal? Longitude,
     double? RadiusKm,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    string? Search = null);
 
 /// <summary>One eligible player who has requested to join, visible only to the host.</summary>
 public sealed record PlayRequestParticipantResponse(

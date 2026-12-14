@@ -14,7 +14,7 @@ public sealed class PlayRequestsController(IPlayRequestService playRequestServic
 {
     /// <summary>
     /// Lists open and full requests of every active sport. For a signed-in caller each item says whether they may
-    /// join (my_join_eligibility).
+    /// join (my_join_eligibility). <c>q</c> finds requests by place name, address or host name.
     /// </summary>
     [HttpGet]
     [AllowAnonymous]
@@ -27,12 +27,13 @@ public sealed class PlayRequestsController(IPlayRequestService playRequestServic
         [FromQuery] decimal? latitude,
         [FromQuery] decimal? longitude,
         [FromQuery(Name = "radius_km")] double? radiusKm,
+        [FromQuery] string? q,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 20,
         CancellationToken cancellationToken = default) =>
         Ok(await playRequestService.DiscoverAsync(
             User.FindUserId(),
-            new PlayRequestQuery(sportId, startsFromUtc, startsToUtc, latitude, longitude, radiusKm, page, pageSize),
+            new PlayRequestQuery(sportId, startsFromUtc, startsToUtc, latitude, longitude, radiusKm, page, pageSize, q),
             cancellationToken));
 
     /// <summary>Creates an open request. The authenticated caller is the host.</summary>

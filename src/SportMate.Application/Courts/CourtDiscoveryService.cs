@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using SportMate.Application.Bookings;
 using SportMate.Application.Common;
 using SportMate.Application.Media;
 using SportMate.Application.Sports;
@@ -13,30 +15,151 @@ namespace SportMate.Application.Courts;
 /// Management reads, which also see inactive data and management fields, stay in <see cref="CourtService"/>,
 /// <see cref="CourtUnitService"/> and <see cref="CourtOperatingHourService"/>.
 /// </summary>
-public sealed class CourtDiscoveryService(IApplicationDbContext db)
+public sealed class CourtDiscoveryService(
+    IApplicationDbContext db,
+    TimeProvider timeProvider,
+    BookingOptions bookingOptions)
 {
+    private const string DateFormat = "yyyy-MM-dd";
+
     /// <summary>
-    /// All Active venues, ordered by name. Without a sport filter a venue is listed even if it has no court
-    /// units or hours yet; with <paramref name="sportId"/> only venues with a bookable court unit of that sport
-    /// (active court unit of an active sport) are listed.
+    /// Active venues, ordered by name. Without filters a venue is listed even if it has no court units or hours
+    /// yet. With a sport only venues with a bookable court unit of that sport (active court unit of an active
+    /// sport) are listed; with a search text only venues whose name contains it; with a day and time only venues
+    /// where such a court unit can still be booked for that whole time (section 2.1).
     /// </summary>
     public async Task<IReadOnlyList<DiscoveredCourtResponse>> ListAsync(
-        Guid? sportId,
+        CourtSearch search,
         CancellationToken cancellationToken)
     {
-        var courts = await db.Courts
+        var (text, time) = Validate(search);
+        var sportId = search.SportId;
+        var query = db.Courts
             .AsNoTracking()
             .Where(c => c.Status == CourtStatus.Active)
             .Where(c => sportId == null
-                        || c.CourtUnits.Any(cu => cu.SportId == sportId && cu.IsActive && cu.Sport.IsActive))
+                        || c.CourtUnits.Any(cu => cu.SportId == sportId && cu.IsActive && cu.Sport.IsActive));
+        if (text is not null)
+        {
+            var pattern = SearchText.ContainsPattern(text);
+            query = query.Where(c => EF.Functions.Like(c.Name, pattern, SearchText.Escape));
+        }
+
+        var courts = await query
             .OrderBy(c => c.Name)
             .ThenBy(c => c.Id)
             .ToListAsync(cancellationToken);
+        if (time is { } wanted)
+        {
+            courts = await FreeAtAsync(courts, sportId, wanted, cancellationToken);
+        }
 
         var ids = courts.Select(c => c.Id).ToList();
         var sports = await SportsOfAsync(db, ids, cancellationToken);
         var media = await VenueMediaOfAsync(db, ids, cancellationToken);
         return courts.Select(c => ToResponse(c, sports, media)).ToList();
+    }
+
+    /// <summary>
+    /// The venues where at least one bookable court unit (of the sport, when given) can be booked for the whole
+    /// local time: it starts in the future, the operating hours cover it, it is a real local time (not skipped or
+    /// repeated by a daylight-saving change) and no confirmed booking or running hold overlaps it.
+    /// </summary>
+    private async Task<List<Court>> FreeAtAsync(
+        List<Court> courts,
+        Guid? sportId,
+        (DateOnly Day, TimeOnly StartsAt, TimeOnly EndsAt) time,
+        CancellationToken cancellationToken)
+    {
+        var courtIds = courts.Select(c => c.Id).ToList();
+        var units = await db.CourtUnits
+            .AsNoTracking()
+            .Where(cu => courtIds.Contains(cu.CourtId) && cu.IsActive && cu.Sport.IsActive
+                         && (sportId == null || cu.SportId == sportId))
+            .Select(cu => new { cu.Id, cu.CourtId })
+            .ToListAsync(cancellationToken);
+        var unitIds = units.Select(u => u.Id).ToList();
+
+        var dayOfWeek = time.Day.DayOfWeek;
+        var hours = (await db.CourtOperatingHours
+                .AsNoTracking()
+                .Where(h => courtIds.Contains(h.CourtId) && h.DayOfWeek == dayOfWeek)
+                .ToListAsync(cancellationToken))
+            .ToLookup(h => h.CourtId);
+
+        // Wide enough for the local day in any time zone (UTC-12 to UTC+14).
+        var windowStart = time.Day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(-1);
+        var windowEnd = windowStart.AddDays(3);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var holdCutoff = now - bookingOptions.HoldDuration;
+        var bookings = (await db.Bookings
+                .AsNoTracking()
+                .Where(b => unitIds.Contains(b.CourtUnitId)
+                            && b.StartsAtUtc < windowEnd
+                            && b.EndsAtUtc > windowStart
+                            && (b.Status == BookingStatus.Confirmed
+                                || (b.Status == BookingStatus.Pending && b.CreatedAtUtc > holdCutoff)))
+                .Select(b => new { b.CourtUnitId, b.StartsAtUtc, b.EndsAtUtc })
+                .ToListAsync(cancellationToken))
+            .ToLookup(b => b.CourtUnitId);
+        var unitsByCourt = units.ToLookup(u => u.CourtId, u => u.Id);
+
+        var localStart = time.Day.ToDateTime(time.StartsAt);
+        var localEnd = time.Day.ToDateTime(time.EndsAt);
+        return courts
+            .Where(court =>
+            {
+                if (!TimeZoneInfo.TryFindSystemTimeZoneById(court.TimeZoneId, out var zone)
+                    || zone.IsInvalidTime(localStart) || zone.IsInvalidTime(localEnd)
+                    || zone.IsAmbiguousTime(localStart) || zone.IsAmbiguousTime(localEnd))
+                {
+                    return false;
+                }
+
+                var startUtc = TimeZoneInfo.ConvertTimeToUtc(localStart, zone);
+                var endUtc = TimeZoneInfo.ConvertTimeToUtc(localEnd, zone);
+                if (startUtc <= now
+                    || endUtc - startUtc != localEnd - localStart
+                    || !CourtOperatingHour.Covers(hours[court.Id], time.StartsAt, time.EndsAt))
+                {
+                    return false;
+                }
+
+                return unitsByCourt[court.Id].Any(unitId =>
+                    !bookings[unitId].Any(b => b.StartsAtUtc < endUtc && b.EndsAtUtc > startUtc));
+            })
+            .ToList();
+    }
+
+    private static (string? Text, (DateOnly, TimeOnly, TimeOnly)? Time) Validate(CourtSearch search)
+    {
+        var errors = new ValidationErrors();
+        var text = SearchText.Normalize(search.Query, "q", errors);
+        if (string.IsNullOrEmpty(search.Date) && string.IsNullOrEmpty(search.StartsAt) && string.IsNullOrEmpty(search.EndsAt))
+        {
+            errors.ThrowIfAny();
+            return (text, null);
+        }
+
+        DateOnly day = default;
+        if (string.IsNullOrEmpty(search.Date))
+        {
+            errors.Add("date", "Date is required with a time.");
+        }
+        else if (!DateOnly.TryParseExact(search.Date, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out day))
+        {
+            errors.Add("date", "Date must be in yyyy-MM-dd format.");
+        }
+
+        var startsAt = CourtOperatingHourInputRules.SlotTime(search.StartsAt, "starts_at", "Start time", errors);
+        var endsAt = CourtOperatingHourInputRules.SlotTime(search.EndsAt, "ends_at", "End time", errors);
+        if (startsAt is not null && endsAt is not null && endsAt <= startsAt)
+        {
+            errors.Add("ends_at", "End time must be after the start time.");
+        }
+
+        errors.ThrowIfAny();
+        return (text, (day, startsAt!.Value, endsAt!.Value));
     }
 
     public async Task<DiscoveredCourtResponse> GetAsync(Guid courtId, CancellationToken cancellationToken)

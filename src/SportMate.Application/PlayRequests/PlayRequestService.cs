@@ -24,7 +24,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         CancellationToken cancellationToken)
     {
         var page = ValidatePage(query.Page, query.PageSize);
-        ValidateDiscoveryFilters(query);
+        var search = ValidateDiscoveryFilters(query);
 
         var requests = db.PlayRequests.AsNoTracking()
             .Include(playRequest => playRequest.Sport)
@@ -36,6 +36,17 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         if (query.SportId is { } sportId)
         {
             requests = requests.Where(playRequest => playRequest.SportId == sportId);
+        }
+
+        if (search is not null)
+        {
+            var pattern = SearchText.ContainsPattern(search);
+            requests = requests.Where(playRequest =>
+                (playRequest.LocationName != null
+                 && EF.Functions.Like(playRequest.LocationName, pattern, SearchText.Escape))
+                || (playRequest.Address != null
+                    && EF.Functions.Like(playRequest.Address, pattern, SearchText.Escape))
+                || EF.Functions.Like(playRequest.Creator.DisplayName, pattern, SearchText.Escape));
         }
 
         if (query.StartsFromUtc is { } from)
@@ -731,9 +742,11 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         return (page, pageSize);
     }
 
-    private static void ValidateDiscoveryFilters(PlayRequestQuery query)
+    /// <returns>The search text, trimmed, or null.</returns>
+    private static string? ValidateDiscoveryFilters(PlayRequestQuery query)
     {
         var errors = new ValidationErrors();
+        var search = SearchText.Normalize(query.Search, "q", errors);
         if (query.StartsFromUtc is { } from
             && query.StartsToUtc is { } to
             && from > to)
@@ -764,6 +777,7 @@ public sealed class PlayRequestService(IApplicationDbContext db, TimeProvider ti
         }
 
         errors.ThrowIfAny();
+        return search;
     }
 
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
